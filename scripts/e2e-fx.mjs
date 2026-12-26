@@ -140,7 +140,7 @@ await page.evaluate(() => {
   st.squadFx.smokes.length = st.squadFx.fires.length = st.squadFx.shelterLeft = 0;
   st.enemies.length = 0;
   const p = st.player;
-  const ids = ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
+  const ids = ['assault_counter', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
   ids.forEach((abilityId, index) => st.events.push({ type: 'abilityTriggered', index: index % 6, abilityId, x: p.x - 300 + index * 100, y: p.y - 130 }));
 });
 await page.waitForTimeout(110);
@@ -150,7 +150,7 @@ await resume();
 const pulses = await page.evaluate(() => ({ ...window.__slFx.ability.stats }));
 check('새 병과 능력 일곱 가지에 발동 연출이 있다', Object.keys(pulses).length === 7, JSON.stringify(pulses));
 await page.evaluate(() => {
-  for (const s of window.__sl.app.state.squad) s.abilityStates = [{ id: s.index % 2 ? 'assault_quick_recover' : 'assault_hit_and_run', cooldownLeft: 0, cooldownMax: 0, activeLeft: 5 }];
+  for (const s of window.__sl.app.state.squad) s.abilityStates = [{ id: 'assault_frenzy', cooldownLeft: 0, cooldownMax: 0, activeLeft: 5 }];
 });
 await page.keyboard.down('KeyD');
 await page.waitForTimeout(450);

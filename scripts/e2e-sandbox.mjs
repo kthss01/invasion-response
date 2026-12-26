@@ -86,7 +86,7 @@ const ruleOn = async (f) => (await page.locator(`[data-field="${f}"]`).first().g
 check('시험 규칙 세 칸 (기본 끔)', !(await ruleOn('survivorShift')) && !(await ruleOn('hpCells')) && !(await ruleOn('bystanders')));
 // 칸 규칙 글이 있는 능력 중 화면에 있는 첫 단추 (healthCells.ts ABILITY_TEXT 의 일부)
 const cellTitle = () => ev(() => {
-  for (const id of ['support_medic_kit', 'assault_grit', 'assault_hold_on', 'support_rally', 'assault_quick_recover', 'support_field_care']) {
+  for (const id of ['support_medic_kit', 'assault_grit', 'assault_hold_on', 'support_rally', 'assault_slug', 'support_field_care']) {
     const b = document.querySelector(`[data-ability="${id}"]`);
     if (b) return { id, title: b.getAttribute('title'), name: b.textContent };
   }

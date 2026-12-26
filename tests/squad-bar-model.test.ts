@@ -126,7 +126,7 @@ describe('분대 HUD 뷰 모델', () => {
   });
 
   it('초상 대상(얼굴 시드·계급·체력 상태)·총 이름·의무병 야전 지휘(시뮬레이션 판정)', () => {
-    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2, abilities: ['support_field_command'] }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
+    const st = squadRun(quietBalance(), [soldier({ id: 'm', classId: 'support', rank: 2, abilities: ['support_medic_kit'] }), soldier({ id: 'h', classId: 'heavy', rank: 5 })]);
     const [med, hv] = st.squad;
     hv.gun = 'hmg';
     hv.hp = hv.maxHp * 0.2;

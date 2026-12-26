@@ -245,16 +245,16 @@ describe('병과 무기와 조준', () => {
     expect(b.itemCooldowns).toEqual({ medkit: { left: 0, max: 0 } });
   });
 
-  it('중화기병 로켓은 밀집 지점(minCluster)에서 터져 반경 안의 적에게 피해를 준다', () => {
+  it('로켓병의 로켓은 밀집 지점(minCluster)에서 터져 반경 안의 적에게 피해를 준다', () => {
     const s = squadRun(
       quietBalance((b) => {
         b.enemies.chaser.speed = 0;
         b.classKits.rocket.minCluster = 2;
       }),
-      [soldier({ classId: 'heavy' })],
+      [soldier({ classId: 'rocketeer' })],
     );
     s.squad[0].kitTimer = 0;
-    s.squad[0].fireTimer = 1e9; // 기관총은 쏘지 않는다
+    s.squad[0].fireTimer = 1e9; // 총은 쏘지 않는다
     const a = addEnemy(s, 'chaser', 200, 0);
     const b = addEnemy(s, 'chaser', 200, 40);
     a.hp = a.maxHp = b.hp = b.maxHp = 1e6;
@@ -270,7 +270,7 @@ describe('병과 무기와 조준', () => {
         b.enemies.chaser.speed = 0;
         b.classKits.rocket.minCluster = 2;
       }),
-      [soldier({ classId: 'heavy' })],
+      [soldier({ classId: 'rocketeer' })],
     );
     s.squad[0].kitTimer = 0;
     s.squad[0].fireTimer = 1e9;
@@ -304,10 +304,10 @@ describe('병과 무기와 조준', () => {
   });
 
   it('능력 ID 는 수치로 해석되고, 모르는 ID 는 무시한다', () => {
-    const s = squadRun(quietBalance(), [soldier({ classId: 'sniper', abilities: ['sniper_pierce', 'sniper_steady_hand', 'no_such'] , aim: 70 })]);
+    const s = squadRun(quietBalance(), [soldier({ classId: 'sniper', abilities: ['sniper_pierce', 'sniper_twin_shot', 'no_such'] , aim: 70 })]);
     const m = s.squad[0];
-    expect(m.mods.pierce).toBe(1);
-    expect(m.aim).toBe(80);
+    expect(m.mods.pierce).toBe(2);
+    expect(m.aim).toBe(70);
   });
 });
 

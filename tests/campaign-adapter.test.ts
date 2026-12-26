@@ -330,16 +330,17 @@ describe('총기 선택 (결정 35)', () => {
   it('총기 장착: 재고가 있으면 바뀌고 재고가 준다, 재고가 없으면 사유', () => {
     const c = fresh();
     const s = c.roster[0];
-    const bad = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    c.research.done.push('tier:laser');
+    const bad = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'laser' });
     expect(bad.ok).toBe(false);
-    c.inventory.gun_carbine_conventional = 1;
-    const r = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    c.inventory.gun_carbine_laser = 1;
+    const r = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'laser' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const after = r.campaign.roster.find((x) => x.id === s.id)!;
     expect(after.loadout.gun).toBe('carbine');
-    expect(r.campaign.inventory.gun_carbine_conventional ?? 0).toBe(0);
-    expect(soldierGunName(after)).toBe('재래식 카빈');
+    expect(r.campaign.inventory.gun_carbine_laser ?? 0).toBe(0);
+    expect(soldierGunName(after)).toBe('레이저 카빈');
     // 단계만 넘기는 예전 호출도 그대로 동작 (지금 총 유지)
     const same = campaignActions.equip(r.campaign, s.id, { slot: 'weapon', tier: 'conventional' });
     expect(same.ok).toBe(true);
@@ -358,13 +359,13 @@ describe('총기 선택 (결정 35)', () => {
 
 describe('병과 선택 (결정 37)', () => {
   pinCampaignRules({ hpCells: false }); // 수치로 보이는 화면. 칸 화면은 cell-screens.test.ts
-  it('대기 대원·네 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
+  it('대기 대원·일곱 병과 카드·추천, 선택하면 일병·병과 총·알림', () => {
     const c = fresh();
     const s = c.roster[0];
     s.xp = RANK_XP[1];
     const vm = campaignToBaseVm(c);
     expect(vm.classChoice!.pending).toEqual([s.id]);
-    expect(vm.classChoice!.options.map((o) => o.classId)).toEqual(['assault', 'heavy', 'sniper', 'support']);
+    expect(vm.classChoice!.options.map((o) => o.classId)).toEqual(['assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer']);
     expect(vm.classChoice!.options.every((o) => o.guns.length >= 1 && o.trait.length > 0)).toBe(true);
     const r = campaignActions.chooseClass(c, s.id, 'sniper');
     expect(r.ok).toBe(true);
@@ -379,18 +380,18 @@ describe('병과 선택 (결정 37)', () => {
     expect(again.ok).toBe(false);
   });
 
-  it('의무병은 일병 능력 2개(의무 장비 + 야전 지휘)를 카드와 알림에 모두 보인다 (결정 45)', () => {
+  it('의무병의 일병 능력(의무 드론)을 카드와 알림에 모두 보인다 (19 문서 2.3)', () => {
     const c = fresh();
     const s = c.roster[0];
     s.xp = RANK_XP[1];
     const support = campaignToBaseVm(c).classChoice!.options.find((o) => o.classId === 'support')!;
-    expect(support.abilities.map((a) => a.name)).toEqual(['의무 장비', '야전 지휘']);
+    expect(support.abilities.map((a) => a.name)).toEqual(['의무 드론']);
     expect(campaignToBaseVm(c).classChoice!.options.find((o) => o.classId === 'sniper')!.abilities).toHaveLength(1);
     const r = campaignActions.chooseClass(c, s.id, 'support');
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.notices[0]).toContain('의무병');
-    expect(r.notices[0]).toContain('능력 획득: 의무 장비, 야전 지휘');
+    expect(r.notices[0]).toContain('능력 획득: 의무 드론');
   });
 
   it('특성 문구와 추천 (모두 같으면 추천 없음)', () => {

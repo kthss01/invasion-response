@@ -329,7 +329,7 @@ describe('결정성', () => {
 
 describe('의무병 강화 계열 (결정 45, 12.10)', () => {
   const medicRun = (abilities: string[]) =>
-    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_field_command', ...abilities] }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
+    squadRun(still(), [soldier({ id: 's', classId: 'support', rank: 7, abilities: ['support_medic_kit', ...abilities] }), soldier({ id: 'o0', classId: 'rookie' }), soldier({ id: 'o1', classId: 'rookie' })]);
 
   it('전투 자극제: 반경 150 안 적 3 이상이면 발동, 반경 200 안 대원 4초 연사 +25%·장전 −30%, 10초 쿨다운', () => {
     const s = medicRun(['support_combat_stim']);

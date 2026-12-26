@@ -102,7 +102,7 @@ describe('칸 규칙을 켠 기지 화면', () => {
     const c = base();
     c.roster[0] = { ...c.roster[0], classId: 'support', rank: 2, abilities: ['support_medic_kit'] };
     const text = JSON.stringify(skillTreeModel(campaignToBaseVm(c).roster[0]));
-    expect(text).toContain('보호·강화');
+    expect(text).toContain('치료 드론');
     expect(text).toContain(abilityName('support_combat_stim'));
     for (const a of ABILITIES) expect(triggerText(a), a.id).not.toMatch(/HP/);
   });

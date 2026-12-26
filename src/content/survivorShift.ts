@@ -194,7 +194,7 @@ export const SHIFT = {
     cryoField: { radius: [135, 185, 205], slow: [0.72, 0.64, 0.58], damageTaken: [1, 1, 1.25] },
     /** 덫: sec 초 동안 radius 안의 적을 pull 속도로 모은 뒤 burst 반경으로 터진다 */
     gravityWell: { cooldown: 9, count: [1, 1, 2], radius: [130, 175, 185], range: 380, sec: 2, pull: 130, burst: [75, 85, 95], damage: 28 },
-    /** 합동 사격: 돌격병·신병은 눈앞 폭발, 중화기병은 큰 포탄, 저격수는 가는 광선, 의무병은 번개 */
+    /** 합동 사격: 돌격병·신병은 눈앞 폭발, 기관총병은 큰 포탄, 저격수는 가는 광선, 의무병은 번개 */
     jointFire: { cooldown: [5, 4, 3], damage: [14, 14, 22], blast: 58, shell: 85, reach: 190, beam: 480, beamWidth: 10, jumps: 4 },
     /** 장비 대기 시간이 1초에 이만큼 더 찬다 */
     gearCycle: { extra: [0.35, 0.65, 0.9], surgeSec: 4, surgeRate: 0.35 },

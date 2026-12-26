@@ -232,7 +232,7 @@ export const BALANCE = {
     manualReload: { below: 0.85, belowEngaged: 0.6, perSoldiers: 3, timeMul: 0.85, breakRadius: 130 },
     /**
      * 보스 우선 조준 [잠정] (총괄 판단 2026-12-19, 챕터 3 "지휘 개체 우선 조준"과 같은 결).
-     * 저격병·중화기병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·의무병·신병은 보스를 우선하되,
+     * 저격병·기관총병·로켓병(로켓 포함)은 사거리 안 보스를 항상 우선한다. 돌격병·의무병·신병은 보스를 우선하되,
      * 자기 주변 bossCloseThreatRadius 안에 군중이 있으면 그 군중을 먼저 쏜다(포위 방지).
      */
     bossPriority: true,
@@ -299,7 +299,7 @@ export const BALANCE = {
     laser: { damageMul: 1.35, cooldownMul: 0.9, speedMul: 1.15 },
     pulse: { damageMul: 1.8, cooldownMul: 0.8, speedMul: 1.3 },
   } as Record<WeaponTier, { damageMul: number; cooldownMul: number; speedMul: number }>,
-  /** 병과 보조 행동: 중화기병 로켓, 의무병 회복 */
+  /** 병과 보조 행동: 로켓병 로켓, 의무병 회복 */
   classKits: {
     // interval·heal.interval 은 07 능력 heavy_rocket_launcher·support_medic_kit 의 쿨다운과 같게 둔다(테스트가 비교)
     // minCluster: 로켓은 반경 radius 안에 적이 이만큼 모인 곳만 노린다(07 조건 cluster). 보스는 따로 우선한다
@@ -667,7 +667,7 @@ export const BALANCE = {
     grit: { heal: 2, radius: 150 },
     // 반격 충격 피해는 × 무기 단계. 모두가 하는 밀기(hpCells.push, 반경 130)보다 넓어야 티가 난다 (18 문서 1.1)
     counter: { radius: 150, push: 110, damage: 20 },
-    /** 결정 54 중화기: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막 [잠정] */
+    /** 결정 54 기관총병: 가속 사격(rampSec 동안 쉬지 않고 쏘면 연사 +maxBonus, graceSec 넘게 쉬면 처음부터), 탄막 [잠정] */
     spinUp: { rampSec: 2, maxBonus: 0.3, graceSec: 0.5 },
     // 탄막 (18 문서 1.1): 발동하면 표적을 가운데 두고 좌우 arc(rad)씩 훑으며 연사 ×fireRateMul.
     // 가운데 방향은 초당 turnPerSec(rad)까지만 표적을 따라가, 표적이 자주 바뀌는 무리 속에서도 부채꼴이 흔들리지 않는다 [잠정]

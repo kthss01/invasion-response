@@ -42,8 +42,8 @@ await page.evaluate(() => {
   const base = st.squad[0];
   const specs = [
     { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_spin_up'], items: { grenade: 0 } },
-    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash', 'assault_hold_on'], items: {} },
-    { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_priority'], items: {} },
+    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_slug', 'assault_grit', 'assault_hold_on'], items: {} },
+    { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_mark', 'sniper_finisher'], items: {} },
     { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 0 } },
     { name: '정우진', classId: 'rookie', rank: 0, weapon: 'rifle', abilities: [], items: {} },
     { name: '강민서', classId: 'assault', rank: 1, weapon: 'shotgun', abilities: [], items: { grenade: 100 } },
@@ -277,7 +277,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     const base = st.squad[0];
     st.squad = [
       { classId: 'heavy', rank: 2, weapon: 'mg', gun: 'hmg', abilities: ['heavy_rocket_launcher', 'heavy_spin_up'] },
-      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover'] },
+      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', abilities: ['assault_counter', 'assault_frenzy', 'assault_grit'] },
     ].map((sp, i) => Object.assign(structuredClone(base), sp, { index: i, id: `ab54-${i}`, name: ['한서윤', '박도현'][i] }));
     sl.app.pause();
     const [h, a] = st.squad;
@@ -288,7 +288,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     };
     put(h, 'heavy_spin_up', { stacks: 3 });
     put(a, 'assault_counter', { cooldownLeft: 2.5, cooldownMax: 5 });
-    put(a, 'assault_hit_and_run', { activeLeft: 0.8 });
+    put(a, 'assault_frenzy', { activeLeft: 0.8 });
     window.__slSquadBar.update(st);
     const cards = [...document.querySelectorAll('.squad-bar .sb-card')];
     return {

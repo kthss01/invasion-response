@@ -78,10 +78,10 @@ for (const [w, h] of [
     const r = c.roster;
     Object.assign(r[0], { name: '남궁민서연', classId: 'heavy', rank: 6, xp: 1200, abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_corrode', 'heavy_shockwave', 'heavy_barrage'] });
     r[0].loadout = { ...r[0].loadout, gun: 'hmg' };
-    Object.assign(r[1], { classId: 'sniper', rank: 6, xp: 1200, abilities: ['sniper_marksman', 'sniper_pierce', 'sniper_steady_hand', 'sniper_priority', 'sniper_execute', 'sniper_finisher'] });
+    Object.assign(r[1], { classId: 'sniper', rank: 6, xp: 1200, abilities: ['sniper_marksman', 'sniper_mark', 'sniper_pierce', 'sniper_finisher', 'sniper_execute', 'sniper_breath'] });
     r[1].loadout = { ...r[1].loadout, gun: 'sniperRifle' };
-    Object.assign(r[2], { classId: 'support', rank: 5, xp: 900, abilities: ['support_medic_kit', 'support_field_command', 'support_combat_stim', 'support_target_share', 'support_ammo_share', 'support_morale'] });
-    Object.assign(r[3], { classId: 'assault', rank: 4, xp: 500, abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_dash'] });
+    Object.assign(r[2], { classId: 'support', rank: 5, xp: 900, abilities: ['support_medic_kit', 'support_combat_stim', 'support_field_care', 'support_long_smoke', 'support_combat_care'] });
+    Object.assign(r[3], { classId: 'assault', rank: 4, xp: 500, abilities: ['assault_close_quarters', 'assault_slug', 'assault_rapid_blast', 'assault_grit'] });
     r[3].loadout = { ...r[3].loadout, gun: 'pumpShotgun' };
     if (r[4]) {
       Object.assign(r[4], { classId: 'heavy', rank: 3, xp: 400, abilities: ['heavy_rocket_launcher', 'heavy_spin_up', 'heavy_pinning_fire'], enhance: { mech: { suit: 3, picks: ['mech_charge_punch'], weaponTier: 'pulse' } } });
