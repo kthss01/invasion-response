@@ -16,11 +16,11 @@ export const CIVILIANS = {
   recover: 9,
   /** 따라오는 줄: 맨 앞 사람이 분대 중심에서 떨어진 거리와 사람 사이 간격 */
   lineFirst: 42,
-  lineGap: 20,
+  lineGap: 23,
   /** 분대가 이 시간(초) 넘게 멈추면 대원들 사이로 모인다. 안쪽 네 자리와 그 바깥 자리의 반경 */
   gatherAfter: 0.35,
-  gatherRadius: 18,
-  gatherOuter: 48,
+  gatherRadius: 34,
+  gatherOuter: 56,
   /** 사람끼리 이보다 가까워지지 않는다 */
   apart: 18,
   /** 자리에서 이만큼 넘게 뒤처지면 뛴다. 뛰는 속도는 분대의 sprintMul 배, 적어도 sprintMin */

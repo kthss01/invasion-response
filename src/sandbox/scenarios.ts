@@ -614,9 +614,9 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     lab: 'ground',
     group: 'missions',
     name: '시민 호위',
-    line: '시민 넷이 이미 따라온다. 적과 사수가 몰려온다. 두 번 맞은 시민은 죽는다.',
+    line: '시민 셋이 이미 따라온다. 적과 사수가 몰려온다. 두 번 맞은 시민은 죽는다.',
     watch: ['한 줄로 따라오고, 멈추면 대원들 사이로 모이는지', '맞으면 다치고 더 맞으면 쓰러지는지', '무전과 화면 위의 사람 표시가 바뀌는지', '수송기에 올라타는지'],
-    apply: (c) => ground(c, 'rescue-escort', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 5, scene: { startSec: 40, escorting: 4, enemies: [g('chaser', 24), g('runner', 10), g('spitter', 8)] } }),
+    apply: (c) => ground(c, 'rescue-escort', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 5, scene: { startSec: 40, escorting: 3, enemies: [g('chaser', 24), g('runner', 10), g('spitter', 8)] } }),
   },
   {
     id: 'mission-capture',
