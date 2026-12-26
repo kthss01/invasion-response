@@ -46,6 +46,7 @@ const feed = (need) => ev((lv) => {
   const s = window.__sl.app.state;
   s.shift.level = lv - 1;
   s.shift.xp = s.shift.xpNext - 3;
+  s.shift.pickWait = 0; // 창과 창 사이의 간격을 기다리지 않는다
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     s.shift.shards.push({ id: 90000 + s.tick * 10 + i, x: s.player.x + Math.cos(a) * 150, y: s.player.y + Math.sin(a) * 150, value: 1, alive: true, tick: s.tick, pulled: false });
@@ -96,7 +97,7 @@ await page.keyboard.up('KeyD');
 check('고른 전술이 분대 레벨 칸에 나온다', await ev((id) => document.querySelector(`.shift-slot[data-tactic="${id}"] .shift-pips .on`) !== null, open.choices[1]));
 
 // ---------- 4. 클릭으로 고르기, 연속 고르기 ----------
-await ev(() => { window.__sl.app.state.shift.pendingPicks += 1; });
+await ev(() => { const s = window.__sl.app.state.shift; s.pendingPicks += 1; s.pickWait = 0; });
 await picking();
 const second = await info();
 await wait(900);
@@ -116,7 +117,7 @@ check('클릭으로 고르면 고르는 소리가 한 번만 난다', heard.leng
 // ---------- 4-1. 작전 변경: 누적 레벨 5부터 후보를 다시 뽑는다 (18 문서 3절) ----------
 const rerolls = () => ev(() => window.__sl.app.state.shift.rerolls);
 check('다시 뽑기는 횟수가 없으면 보이지 않는다', (await rerolls()) === 0 && !(await page.locator('.shift-reroll').isVisible()));
-await ev(() => { const s = window.__sl.app.state.shift; s.rerolls = 2; s.pendingPicks += 1; });
+await ev(() => { const s = window.__sl.app.state.shift; s.rerolls = 2; s.pendingPicks += 1; s.pickWait = 0; });
 await picking();
 const offer = await info();
 check('남은 횟수가 적힌 다시 뽑기 단추가 나온다', /2회/.test(await page.locator('.shift-reroll').textContent()) && (await page.locator('.shift-reroll').isVisible()));
@@ -140,13 +141,14 @@ check('횟수가 없으면 T 키는 아무 일도 하지 않는다', (await info
 await page.keyboard.press('Digit1');
 await page.waitForFunction(() => window.__sl.app.state.phase === 'playing');
 
-// ---------- 5. 여섯 전술을 최고 단계로 켠 전투 ----------
-const SIX = ['chainBlast', 'shockwave', 'escortDrone', 'arcBolt', 'lanceBeam', 'barrage'];
+// ---------- 5. 지원 화기 여섯과 강화 여섯을 최고 단계로 켠 전투 ----------
+const SIX = ['jointFire', 'shockwave', 'escortDrone', 'arcBolt', 'lanceBeam', 'barrage', 'chainBlast', 'fireRate', 'pierce', 'gearCycle', 'fieldAid', 'mobility'];
 await ev((six) => {
   const s = window.__sl.app.state;
   for (const k of Object.keys(s.shift.tactics)) s.shift.tactics[k] = six.includes(k) ? 3 : 0;
   s.weaponLevels.orbit = s.weaponLevels.pulse = 3;
   s.weaponTimers.pulse = 0.2;
+  s.shift.field.timers = {}; // 앞에서 고른 지원 화기가 기다리는 중이어도 바로 나가게
   for (let i = 0; i < 260; i++) {
     const a = i * 2.4;
     const d = 130 + (i % 13) * 40;
@@ -164,7 +166,7 @@ await wait(700);
 await shot('battle-1366');
 await wait(1800);
 const seen = await ev(() => (clearInterval(window.__watch), window.__seen));
-check('폭발·충격파·번개·광선·조각 흡수 연출이 전투에서 나온다', seen.blasts > 0 && seen.waves > 0 && seen.arcs > 0 && seen.beams > 0 && seen.motes > 0, JSON.stringify(seen));
+check('폭발·충격 고리·기총 소사·저격·부채꼴 파편·조각 흡수 연출이 전투에서 나온다', seen.blasts > 0 && seen.waves > 0 && seen.strafes > 0 && seen.beams > 0 && seen.fans > 0 && seen.motes > 0, JSON.stringify(seen));
 
 // ---------- 6. 너비별 겹침 ----------
 const PARTS = ['.sb-card', '.bars', '.timer', '.side', '.op-objective', '.op-radio', '.tac-bar', '.tac-chatter', '.pause-btn', '.audio-ctl', '.minimap', '.sbx-toolbar'];
@@ -187,10 +189,10 @@ for (const [w, h] of [[1280, 720], [1366, 768], [1920, 1080]]) {
       return { map: document.querySelector('.minimap').dataset.mode, me: [me.left, me.top, me.right, me.bottom].map(Math.round), hit, slots: document.querySelectorAll('.shift-slot').length, warn: document.querySelector('.shift-warn').offsetParent !== null && document.querySelector('.shift-warn').getBoundingClientRect().right <= me.right };
     }, PARTS);
     await shot(`hud-${w}-${map}`);
-    check(`${w}×${h} 미니맵 ${map}: 분대 레벨 칸(전술 6개, 포위 알림)이 다른 HUD 와 겹치지 않음`, r.map === map && r.slots === 6 && r.warn && r.hit.length === 0, JSON.stringify(r));
+    check(`${w}×${h} 미니맵 ${map}: 분대 레벨 칸(지원 화기 6·강화 6, 포위 알림)이 다른 HUD 와 겹치지 않음`, r.map === map && r.slots === 12 && r.warn && r.hit.length === 0, JSON.stringify(r));
   }
   // 고르기 창: 짝이 있는 전술 셋을 1단계로 낮춰 다시 연다 (조합 안내 줄까지 들어가는지 본다)
-  await ev(() => { const s = window.__sl.app.state; for (const k of ['arcBolt', 'lanceBeam', 'barrage']) s.shift.tactics[k] = 1; s.shift.pendingPicks += 1; });
+  await ev(() => { const s = window.__sl.app.state; for (const k of ['arcBolt', 'lanceBeam', 'barrage']) s.shift.tactics[k] = 1; s.shift.pendingPicks += 1; s.shift.pickWait = 0; });
   await picking();
   await wait(800);
   const p = await ev(() => {
@@ -249,6 +251,19 @@ check('무력화하면 확보 안내로 바뀐다', await until(() => /곁에서
 check('곁에 있으면 확보가 끝난다', await until(() => window.__sl.app.state.objective.captured, 30000), await goalText());
 
 check('콘솔 오류 없음', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+// ---------- 8. 맵에서 줍는 물건 (19 문서 5.2절): 줍기, 화면 밖 상자의 방향, 상자 열림 ----------
+await launch(true, 'shift-supplies');
+await ev(() => { const s = window.__sl.app.state; s.shift.pendingPicks = -1e6; const u = s.shift.supply; const p = s.player; u.items.length = u.drops.length = 0; u.propIn = u.dropIn = 1e9; u.drops.push({ id: 9001, x: p.x + 1100, y: p.y + 200, fall: 0, total: 1, open: -1, indoor: false }); });
+await wait(300);
+await shot('supply-far');
+await ev(() => { const s = window.__sl.app.state; const p = s.player; s.shift.supply.items.push({ id: 9002, kind: 'beacon', x: p.x, y: p.y, tick: 0 }); for (let i = 0; i < 40; i++) s.shift.shards.push({ id: 95000 + i, x: p.x + Math.cos(i) * 700, y: p.y + Math.sin(i) * 400, value: 0.01, alive: true, tick: 0, pulled: false }); });
+check('회수 신호기: 멀리 있던 조각을 모두 줍는다', await page.waitForFunction(() => window.__sl.app.state.shift.shards.every((g) => !g.alive || g.id < 95000 || g.id >= 95040), null, { timeout: 8000 }).then(() => true, () => false), JSON.stringify(await ev(() => { const s = window.__sl.app.state; return { picked: s.shift.supply.picked, phase: s.phase, items: s.shift.supply.items, left: s.shift.shards.filter((g) => g.alive && g.id >= 95000).slice(0, 3), at: [s.player.x, s.player.y], squad: s.squad.map((m) => [m.x, m.y, m.state]) }; })));
+await ev(() => { const s = window.__sl.app.state; s.shift.supply.drops = [{ id: 9003, x: s.player.x, y: s.player.y, fall: 0.05, total: 1, open: -1, indoor: false }]; window.__ranks = Object.values(s.shift.tactics).reduce((a, b) => a + b, 0); });
+check('보급 상자: 닿으면 열리고 멈추지 않은 채 전술이 오른다', await page.waitForFunction(() => Object.values(window.__sl.app.state.shift.tactics).reduce((a, b) => a + b, 0) > window.__ranks && window.__sl.app.state.phase === 'playing', null, { timeout: 8000 }).then(() => true, () => false));
+await wait(150);
+await shot('supply-open');
+
 await browser.close();
 console.log(failed ? `\n실패 ${failed}개` : '\n모두 통과');
 process.exit(failed ? 1 : 0);
