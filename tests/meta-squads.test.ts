@@ -63,17 +63,19 @@ const ids = (c: CampaignState, ...i: number[]): string[] => i.map((k) => c.roste
 
 describe('분대 편성', () => {
   it('새 캠페인은 1분대를 가지고 시작하고 정원을 넘는 대원은 예비 인원이다', () => {
-    const c = newCampaign(3, { rosterSize: 8 });
+    const c = newCampaign(3, { rosterSize: SQUAD_ROSTER.capacity + 2 });
     expect(c.squads).toHaveLength(1);
     expect(c.squads[0]).toMatchObject({ name: '1분대', sorties: 0, successes: 0, kills: 0, fallenIds: [] });
     expect(c.squads[0].memberIds).toEqual(c.roster.slice(0, SQUAD_ROSTER.capacity).map((s) => s.id));
-    expect(squadOf(c.squads, c.roster[7].id)).toBeUndefined();
+    expect(squadOf(c.squads, c.roster[SQUAD_ROSTER.capacity].id)).toBeUndefined();
   });
 
   it('대원은 한 분대에만 속한다: 옮기면 앞 분대에서 빠지고, 정원이 차면 막힌다', () => {
-    const c = camp(8);
+    const c = camp(SQUAD_ROSTER.capacity + 1);
+    c.squads[0].memberIds = c.roster.slice(0, SQUAD_ROSTER.capacity).map((s) => s.id);
     const made = ok(createSquad(c));
-    const [a, , , , , , g] = c.roster.map((s) => s.id);
+    const a = c.roster[0].id;
+    const g = c.roster[SQUAD_ROSTER.capacity].id;
     const moved = ok(assignToSquad(made.campaign, a, made.squadId)).campaign;
     expect(moved.squads.map((q) => q.memberIds.includes(a))).toEqual([false, true]);
     expect(err(assignToSquad(c, g, c.squads[0].id))).toBe('squad_full');
@@ -224,7 +226,7 @@ describe('저장 형식 17', () => {
     expect(r.migratedFrom).toBe(16);
     expect(r.repaired).toEqual([]);
     expect(r.campaign.squads).toHaveLength(1);
-    expect(r.campaign.squads[0].memberIds).toEqual([c.roster[7], ...c.roster.slice(0, 5)].map((s) => s.id));
+    expect(r.campaign.squads[0].memberIds).toEqual([c.roster[7], ...c.roster.slice(0, 7)].map((s) => s.id));
   });
 
   it('형식 15 저장은 16을 거쳐 17까지 열리고, 형식 16의 강화 상태와 진행 중 작업은 그대로 넘어간다', () => {
@@ -256,7 +258,7 @@ describe('저장 형식 17', () => {
     expect(v15.campaign.enhanceJobs).toEqual([]);
     expect(v15.campaign.recruitOrder).toBeNull();
     expect(v15.campaign.squads).toHaveLength(1);
-    expect(v15.campaign.squads[0].memberIds).toHaveLength(6);
+    expect(v15.campaign.squads[0].memberIds).toHaveLength(8);
   });
 
   it('배속·이름·기록·피로가 저장과 불러오기 뒤에도 같다', () => {

@@ -152,11 +152,13 @@ export function crewAdvice(vm: SquadVm & Pick<BaseViewModel, 'recruitment' | 're
   if (room <= 0) return null;
   const seats = slotCount(vm);
   const spare = members.length - seats;
-  if (spare >= Math.ceil(seats / 2)) return null;
   const tone = spare < 0 ? 'risk' : spare === 0 ? 'caution' : 'note';
-  const title = spare < 0 ? `출격 ${seats}명에 ${-spare}명이 모자라다` : spare === 0 ? '교대할 사람이 없다' : `교대조가 ${spare}명뿐이다`;
+  const enough = spare >= Math.ceil(seats / 2);
+  const title = enough ? `빈자리 ${room}개` : spare < 0 ? `출격 ${seats}명에 ${-spare}명이 모자라다` : spare === 0 ? '교대할 사람이 없다' : `교대조가 ${spare}명뿐이다`;
   const reserve = vm.roster.filter((s) => !squadOf(vm.squads ?? [], s.id)).length;
   if (reserve > 0) return { tone, title, text: `예비 인원 ${reserve}명이 있다. 배속하면 번갈아 나가며 쉴 수 있다`, act: 'fill' };
+  // 교대조가 넉넉하고 채울 사람도 없으면 재촉하지 않는다
+  if (enough) return null;
   if (vm.roster.length >= RECRUIT.rosterMax) return { tone, title, text: `명단이 가득 찼다 (${RECRUIT.rosterMax}명). 다른 분대에서 옮겨 온다`, act: 'barracks' };
   const waiting = vm.rescue?.candidates.filter((x) => x.enlistBlock === null).length ?? 0;
   const order = vm.recruitment?.daysLeft ?? null;

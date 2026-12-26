@@ -18,6 +18,7 @@ import { renderTraining } from './trainingView';
 import { hangarSummary } from '../hangar/model';
 import { pilotsWaiting } from './pilotBarracks';
 import './launch.css';
+import './basePhone.css';
 import { findSquadSpecialty } from '../../content/squadSpecialties';
 import { MECH_GUN, MECH_GUN_NAME, MECH_SUIT_NAMES, findMechAbility, mechAbilityIds } from '../../content/mech';
 import { findPsiAbility, psiAbilitiesOf } from '../../content/psi';
@@ -27,7 +28,9 @@ import { squadIcon } from '../squads/icons';
 import { emblemColor, levelTag, sortieStrip, squadCrest } from '../squads/perks';
 import { squadLineup } from '../squads/scene';
 import { renderSquads } from '../squads/view';
-import { deployBlockText, fillCandidates, slotBenefit, slotsUntouched, sortiePerks, squadMembers } from '../squads/model';
+import { deployBlockText, fillCandidates, restText, slotBenefit, slotSwaps, slotsUntouched, sortiePerks, squadMembers, type SlotSwap } from '../squads/model';
+import { fatigueStage } from '../../content/fatigue';
+import { jobName } from './mechView';
 import { pixelImg } from '../command/pixel';
 import { NAV_ICONS, noticeFacility, type NavIconId } from './navIcons';
 import { type BaseCallbacks, type BaseRenderOptions, rosterSubject, el, button, classBadge, fatigueTag, rankBadge, sectionHead, tacticsBlock } from './viewParts';
@@ -293,7 +296,25 @@ function psiTag(psi: NonNullable<NonNullable<SoldierRecord['enhance']>['psi']>):
   return tag;
 }
 
-function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCallbacks, opts: BaseRenderOptions, leader: string | null, acting: string | null = null): HTMLElement {
+/** 지친 대원의 칸에 붙는 줄: 대신 나갈 쉰 분대원의 얼굴·이름·상태. 누르면 그 칸만 바뀐다 (19 문서 8절) */
+function swapOffer(index: number, x: SlotSwap, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
+  const s = x.in;
+  const b = button('', () => cb.onSwapRested?.(index), 'slot-swap', !cb.onSwapRested);
+  b.dataset.swap = String(index);
+  const stage = fatigueStage(s.fatigue);
+  const label = `${index + 1}번 칸: ${x.out.name}(${fatigueStage(x.out.fatigue).name}) 대신 ${s.name}(${jobName(s)}, ${stage.name}) 내보내기`;
+  b.setAttribute('aria-label', label);
+  b.title = `${label}. ${x.out.name}은 쉬면서 회복한다`;
+  const who = el('span', 'slot-swap-who');
+  who.append(classBadge(s.classId, s.enhance), el('strong', undefined, s.name), rankBadge(s.rank));
+  const face = opts.portrait?.(s.classId, s.loadout.weaponTier, rosterSubject(s));
+  b.append(el('span', 'slot-swap-lead', '대신 나갈 사람'), ...(face ? [face] : []), who, fatigueTag(s) ?? el('span', 'fatigue-tag is-fresh', stage.name));
+  if (!x.sameRole) b.append(el('span', 'slot-swap-role', '병과가 다르다'));
+  b.append(el('span', 'slot-swap-go', '바꾸기'));
+  return b;
+}
+
+function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCallbacks, opts: BaseRenderOptions, leader: string | null, acting: string | null = null, rested?: SlotSwap): HTMLElement {
   const id = ui.slots[index] ?? null;
   const s = id ? vm.roster.find((x) => x.id === id) : undefined;
   const card = el('div', `slot-card${s ? '' : ' empty'}${s && s.id === leader ? ' leader' : ''}`);
@@ -342,12 +363,17 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   }
   const tired = fatigueTag(s);
   if (tired) tools.append(tired);
+  // 지친 대원만: 쉬면 며칠 뒤 정상인지. 안 지친 대원의 칸은 그대로 둔다
+  const rest = fatigueStage(s.fatigue).id === 'fresh' ? null : restText(s);
+  if (rest) tools.append(el('span', 'slot-rest', `쉬면 ${rest}`));
   if (tools.childElementCount > 0) t.append(tools);
   head.append(t);
   card.append(head);
+  const offer = rested ? [swapOffer(index, rested, cb, opts)] : [];
+  if (rested) card.classList.add('has-swap');
   const mech = s.enhance?.mech;
   if (mech) {
-    card.append(...mechBoxes(s, mech, cb), tacticsBlock(s, cb));
+    card.append(...mechBoxes(s, mech, cb), tacticsBlock(s, cb), ...offer);
     return card;
   }
   // 장비: 그림 칸을 누르면 그 칸이 열린 장비 창. 선택지와 막힌 이유는 병영 장비 창과 같은 목록이다 (결정 67)
@@ -366,7 +392,7 @@ function slotCard(vm: BaseViewModel, ui: BaseUiState, index: number, cb: BaseCal
   }
   const gBox = el('div', 'slot-gear');
   gBox.append(gearTile(s, 'armor', equippedOption(gear, 'armor'), cb), gearTile(s, 'item', equippedOption(gear, 'item'), cb));
-  card.append(wBox, gBox, tacticsBlock(s, cb));
+  card.append(wBox, gBox, tacticsBlock(s, cb), ...offer);
   return card;
 }
 
@@ -386,7 +412,7 @@ function gunInfo(o: GunOptionView, base?: GunOptionView): HTMLElement {
 }
 
 /** 분대 고르기 줄: 분대, 혜택을 받는지와 이유, 자리를 비운 대원, 빈칸 채우기 */
-function squadRow(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLElement | null {
+function squadRow(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, swaps: readonly SlotSwap[]): HTMLElement | null {
   const squad = vm.squads?.find((q) => q.id === ui.squadId);
   if (!vm.squads || !squad) return null;
   const row = el('div', 'launch-squad');
@@ -420,15 +446,24 @@ function squadRow(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks): HTMLEl
     b.title = '예비 인원, 다른 분대 순으로 채운다. 다른 대원이 섞이면 분대 혜택이 꺼진다';
     fill.append(b);
   }
+  // 지친 대원을 쉰 분대원으로 한 번에 바꾼다. 바꿀 사람이 없으면 아래 안내 줄에 까닭을 적는다
+  if (swaps.length > 0) {
+    const b = button(`쉰 대원으로 바꾸기 ${swaps.length}명`, () => cb.onSwapRested?.(), 'ui-btn sq-swap-btn', !cb.onSwapRested);
+    b.title = swaps.map((x) => `${x.slot + 1}번 칸 ${x.out.name} → ${x.in.name}`).join(', ');
+    fill.append(b);
+  }
   if (!slotsUntouched(vm, squad.id, ui.slots)) fill.append(button('분대원으로 되돌리기', () => cb.onPickSquad?.(squad.id), 'ui-btn ghost sq-reset-btn'));
   // 둘째 줄: 혜택 | 쉬는 분대원 | 빈칸 채우기. 분대 단추가 첫 줄을 다 쓴다 (분대 넷도 한 줄)
   const perks = el('div', 'launch-perks');
   perks.append(benefit);
   row.append(tabs, perks);
   const out = squadMembers(vm, squad).filter((s) => !isDeployable(s));
-  if (open > 0 || out.length > 0) {
-    const why = out.length > 0 ? `쉬는 분대원: ${out.map((s) => `${s.name}(${deployBlockText(s)})`).join(', ')}` : `${squad.name}에 더 나갈 대원이 없다`;
-    const text = open > 0 ? `빈자리 ${open}칸 — ${why}.${on ? ' 비운 채로 나가도 분대 혜택은 그대로다' : ''}` : why;
+  const worn = ui.slots.filter((id) => fatigueStage(vm.roster.find((s) => s.id === id)?.fatigue).id !== 'fresh').length;
+  const noSwap = worn > 0 && swaps.length === 0 ? `지친 대원 ${worn}명 — 대신 나갈 쉰 분대원이 없다` : '';
+  if (open > 0 || out.length > 0 || noSwap) {
+    const why = out.length > 0 ? `쉬는 분대원: ${out.map((s) => `${s.name}(${deployBlockText(s)})`).join(', ')}` : open > 0 ? `${squad.name}에 더 나갈 대원이 없다` : '';
+    const vacancy = open > 0 ? `빈자리 ${open}칸 — ${why}.${on ? ' 비운 채로 나가도 분대 혜택은 그대로다' : ''}` : why;
+    const text = [noSwap, vacancy].filter((x) => x).join(' · ');
     // 혜택 줄의 오른쪽에 한 줄로 둔다. 길어서 잘리면 가리켜 읽는다
     perks.append(el('p', 'sq-absent', text, { title: text }));
   }
@@ -469,11 +504,12 @@ function renderLaunch(vm: BaseViewModel, ui: BaseUiState, cb: BaseCallbacks, opt
   const support = launchSupport(vm, mission);
   if (support > 0) info.append(el('p', 'launch-support tone-ally', `협약 지원 대원 ${support}명이 함께 간다 — 명단에는 남지 않는다. 우리 대원 없이도 출격할 수 있다`));
   if (info.childElementCount > 0) sec.append(info);
-  const picker = squadRow(vm, ui, cb);
+  const swaps = ui.squadId ? slotSwaps(vm, ui.squadId, ui.slots) : [];
+  const picker = squadRow(vm, ui, cb, swaps);
   if (picker) sec.append(picker);
   const slots = el('div', 'slot-grid');
   for (let i = 0; i < SQUAD_SIZE.max; i++) {
-    if (i < vm.squadSize) slots.append(slotCard(vm, ui, i, cb, opts, leader, acting));
+    if (i < vm.squadSize) slots.append(slotCard(vm, ui, i, cb, opts, leader, acting, swaps.find((x) => x.slot === i)));
     else {
       const locked = el('div', 'slot-card locked');
       locked.append(el('span', 'slot-no', `${i + 1}`), el('p', 'subtitle', '잠김 — 장교 훈련소에서 분대 확장'));
