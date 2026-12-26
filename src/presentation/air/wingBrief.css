@@ -1,0 +1,241 @@
+/* 첫 편대 출격 안내 (19 문서 8절). 공중전 패널(air.css) 위에 얹는다.
+   넓으면 명령 셋을 나란히, 좁으면 그림 왼쪽·글 오른쪽으로 쌓는다. 넘치면 패널 안에서 스크롤한다 */
+.air-panel.air-wing-brief {
+  box-sizing: border-box;
+  width: min(840px, calc(100vw - 24px));
+  min-width: 0;
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  word-break: keep-all;
+  user-select: none;
+}
+
+.air-wing-brief .wb-title {
+  margin: 6px 0 12px;
+  line-height: 1.5;
+}
+
+.air-wing-brief .air-desc {
+  margin: -6px 0 10px;
+}
+
+/* 자판 모양 */
+.air-wing-brief kbd {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 26px;
+  height: 26px;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 2px solid var(--cc-ink, #05080a);
+  border-radius: 3px;
+  background: var(--ink-1, #e4e9e9);
+  box-shadow: 0 3px 0 #7d8a90;
+  color: #10181a;
+  font-family: var(--mono, monospace);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: 2px;
+}
+
+.wb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2, #b6c2c6);
+  font-size: var(--fs-small, 14px);
+}
+
+.wb-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wb-chip {
+  height: 24px; /* 그림 1픽셀 = 화면 2픽셀 */
+  image-rendering: pixelated;
+}
+
+.wing-orders {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.wb-order {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 2px solid var(--edge-2, #3a4f60);
+  border-radius: 3px;
+  background: var(--surface-2, #18232e);
+}
+
+/* 처음 걸려 있는 명령: 굵은 호박색 테두리와 꼬리표 */
+.wb-order.is-now {
+  border-color: var(--c-action, #ffb84a);
+  box-shadow: 0 0 0 1px var(--c-action, #ffb84a);
+}
+
+.wb-pic {
+  position: relative;
+  aspect-ratio: 84 / 52;
+  overflow: hidden;
+  border-bottom: 2px solid var(--cc-ink, #05080a);
+  background: #0d151c;
+}
+
+.wb-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.wb-frame-1 {
+  animation: wb-flip 0.7s steps(1, end) infinite;
+}
+
+@keyframes wb-flip {
+  0% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+.wb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 10px 10px;
+  font-size: var(--fs-small, 14px);
+  line-height: 1.35;
+}
+
+.wb-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 2px;
+}
+
+.wb-name kbd {
+  margin: 0 2px 3px 0;
+}
+
+.wb-name strong {
+  font-size: var(--fs-strong, 17px);
+}
+
+.wb-name em {
+  padding: 0 6px;
+  border-radius: 2px;
+  background: var(--c-action, #ffb84a);
+  color: #1b1204;
+  font-size: var(--fs-label, 12px);
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.wb-gain,
+.wb-cost {
+  display: flex;
+  gap: 6px;
+  color: var(--ink-1, #e4e9e9);
+}
+
+.wb-cost {
+  color: var(--ink-2, #b6c2c6);
+}
+
+/* 얻는 것은 +, 내주는 것은 − 로 가른다 (색은 덤) */
+.wb-gain b,
+.wb-cost b {
+  flex: none;
+  width: 14px;
+  font-family: var(--mono, monospace);
+  font-weight: 800;
+  text-align: center;
+}
+
+.wb-gain b {
+  color: var(--c-safe, #6cf08a);
+}
+
+.wb-cost b {
+  color: var(--c-risk, #ff6668);
+}
+
+.air-btn.wb-go {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.air-btn.wb-go:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+@media (max-width: 700px) {
+  .air-panel.air-wing-brief {
+    padding: 16px 14px 14px;
+  }
+
+  .air-wing-brief .wb-title {
+    font-size: 18px;
+  }
+
+  .wing-orders {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .wb-order {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  .wb-pic {
+    flex: none;
+    align-self: center;
+    width: 168px; /* 그림 1픽셀 = 화면 2픽셀 */
+    border-right: 2px solid var(--cc-ink, #05080a);
+    border-bottom: 0;
+  }
+
+  .wb-body {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 8px 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wb-frame-1 {
+    display: none;
+    animation: none;
+  }
+}

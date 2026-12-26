@@ -24,7 +24,8 @@ import {
   startResearch,
   resolveIncident,
   squadronLimit,
-  nextSquadronSlotText,
+  launchWing,
+  wingGaps,
   save,
   type CampaignState,
   type MissionDebrief,
@@ -55,6 +56,7 @@ import { deliver } from './alertDesk';
 import type { HqBriefing } from './hqSummary';
 import { InterceptPicker } from './interceptPicker';
 import { HangarScreen } from '../presentation/hangar/hangarView';
+import { wingSeatViews } from '../presentation/hangar/model';
 import { MissionScenes, type MissionSceneHost } from './missionScenes';
 import {
   ACTION_TABS,
@@ -481,7 +483,9 @@ export class CampaignFlow {
         interceptors: c.interceptors,
         crew: Object.fromEntries(c.interceptors.map((i) => [i.id, { pilot: pilotOf(c, i.id), blocker: launchBlocker(c, i) }])),
         limit: squadronLimit(c),
-        limitHint: nextSquadronSlotText(c),
+        plan: launchWing(c).map((i) => i.id),
+        seats: (ids) => wingSeatViews(c, ids),
+        gaps: wingGaps(c),
       },
       (interceptorId, wingIds) => void this.intercept(contactId, interceptorId, wingIds),
       () => this.openHangar(() => this.openPicker(contactId)),
@@ -531,7 +535,18 @@ export class CampaignFlow {
     // 공중전 모듈은 처음 요격할 때 불러온다 (첫 화면 번들을 가볍게)
     const { startAirRun } = await import('../presentation/air/airMode');
     // 부모는 기본(document.body): 게임 캔버스 위에 덮는다
+    // 처음 편대로 나갈 때만 편대 명령을 알려 준다 (19 문서 8절)
+    const brief = (r.launch.wing?.length ?? 0) > 0 && !this.campaign.wingBriefed;
     this.air = startAirRun(r.launch, {
+      ...(brief
+        ? {
+            wingBrief: () => {
+              if (!this.campaign) return;
+              this.campaign = { ...this.campaign, wingBriefed: true };
+              this.persist();
+            },
+          }
+        : {}),
       onEnd: (report) => {
         this.air = null;
         const cur = this.campaign;

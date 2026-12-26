@@ -4,6 +4,7 @@
 // - 감시 진행은 메타 passHours 로 흐른다. 자정마다 하루 진행(연구·공사·개량·공중전·전략층), 미션 시한은 그 시각에 끝난다.
 //   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
+import { wingSeatViews } from '../presentation/hangar/model';
 import { withCellText } from '../content/cellText';
 import { itemName } from '../content/content';
 import { missionIntel } from '../presentation/base/missionIntel';
@@ -470,6 +471,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     hqRegionId: s.hqRegion,
     alienStageMax: 8,
     shortcuts: shortcuts(c),
+    ...(clock.alerts.some((a) => a.type === 'wingSlotOpen') ? { wingSeats: wingSeatViews(c) } : {}),
     report: s.lastReport ? reportView(s.lastReport) : null,
   };
 }

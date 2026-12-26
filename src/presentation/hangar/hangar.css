@@ -18,6 +18,7 @@
 }
 
 .hg-view {
+  container: hg-view / inline-size; /* 편대 칸이 기지 탭과 전체 화면에서 저마다의 폭에 맞춘다 */
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
@@ -193,6 +194,182 @@ button.hg-bay:focus-visible .hg-card {
 .hg-pilot-text strong {
   color: var(--ink-1);
   font-size: var(--fs-body);
+}
+
+/* ---------- 편대 자리 (19 문서 8절) ----------
+   장면 아래 카드 줄과 섞이지 않게 왼쪽에 굵은 띠를 두른 한 판으로 묶는다. 머리 | 자리 그림 | 모자란 것 */
+.hg-wing {
+  display: grid;
+  grid-template-columns: minmax(170px, 230px) minmax(0, 700px) minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-4);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: linear-gradient(90deg, var(--c-action-bg), transparent 240px), var(--surface-1);
+  border: 1px solid var(--edge-2);
+  border-left: 5px solid var(--c-action);
+  border-radius: var(--radius);
+}
+
+.hg-wing-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.hg-wing-title {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--c-action);
+  font-size: var(--fs-title);
+  line-height: 1.1;
+}
+
+.hg-wing-count {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+/* 열린 자리는 채운 네모, 잠긴 자리는 빈 네모 */
+.hg-wing-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.hg-wing-pips i {
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--ink-3);
+}
+
+.hg-wing-pips i.is-open {
+  border-color: var(--c-action);
+  background: var(--c-action);
+}
+
+.hg-wing .hg-note {
+  margin: 0;
+  word-break: keep-all;
+}
+
+.hg-wing > .wing-gaps {
+  align-self: center;
+}
+
+.wing-choices {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  background: var(--surface-0);
+  border: 2px solid var(--c-action);
+  border-radius: var(--radius);
+}
+
+.wing-choices-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  color: var(--c-action);
+}
+
+.wing-choices-close {
+  min-height: 40px;
+}
+
+.wing-choices-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: var(--sp-2);
+}
+
+.wing-choice {
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  min-height: 56px;
+  padding: 4px 10px;
+  text-align: left;
+  letter-spacing: 0;
+}
+
+.wing-choice:focus-visible,
+.wing-choices-close:focus-visible {
+  outline: 2px solid var(--c-action-hi);
+  outline-offset: 2px;
+}
+
+.wing-choice-pic {
+  flex: none;
+  image-rendering: pixelated;
+}
+
+.wing-choice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+  line-height: 1.25;
+}
+
+.wing-choice-text strong {
+  color: var(--ink-1);
+  font-size: var(--fs-body);
+}
+
+.wing-choice-state {
+  color: var(--c-safe);
+}
+
+.wing-choice.is-waiting .wing-choice-state {
+  color: var(--c-caution);
+}
+
+.wing-choice.is-waiting .wing-choice-pic {
+  filter: grayscale(0.7) brightness(0.7);
+}
+
+.wing-choice.is-on {
+  border-color: var(--c-action);
+  box-shadow: inset 5px 0 0 var(--c-action);
+  color: var(--c-action);
+}
+
+/* 자리 그림과 모자란 것을 나란히 둘 폭이 안 되면 아래로 내린다 */
+@container hg-view (max-width: 1100px) {
+  .hg-wing {
+    grid-template-columns: minmax(170px, 230px) minmax(0, 1fr);
+  }
+
+  .hg-wing > .wing-gaps {
+    grid-column: 1 / -1;
+  }
+}
+
+@container hg-view (max-width: 700px) {
+  .hg-wing {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hg-wing-head {
+    flex-flow: row wrap;
+    align-items: center;
+    column-gap: var(--sp-3);
+  }
+
+  .hg-wing .hg-note {
+    flex-basis: 100%;
+  }
 }
 
 /* ---------- 전체 화면 (지휘소에서 열 때) ---------- */

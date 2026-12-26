@@ -12,6 +12,8 @@ import {
   moduleOptions,
   pilotOf,
   weaponOptions,
+  wingPlan,
+  wingSlots,
   type CampaignState,
   type InterceptorStats,
 } from '../../meta';
@@ -89,6 +91,37 @@ export function bayStatus(b: HangarBay): { text: string; tone: 'safe' | 'risk' |
 export function hangarSummary(c: CampaignState): string {
   const ready = c.interceptors.filter((i) => launchBlocker(c, i) === null).length;
   return `요격기 ${c.interceptors.length} / ${INTERCEPTOR_HANGAR_MAX}기 · 출격 가능 ${ready}기 · 파일럿 ${c.pilots.length}명`;
+}
+
+// ─── 편대 자리 (19 문서 8절) ───
+
+export interface WingSeatView {
+  /** 1 = 편대장 */
+  no: number;
+  open: boolean;
+  /** 잠긴 자리를 여는 조건 */
+  needText: string;
+  craft: { id: string; name: string; look: CraftPictureLook; callsign: string | null; ready: boolean; status: string } | null;
+}
+
+/** 캠페인 → 편대 자리 셋. ids 를 주면 그 기체들을 앉힌다 (요격 창), 없으면 격납고에서 짜 둔 편대 */
+export function wingSeatViews(c: CampaignState, ids?: readonly string[]): WingSeatView[] {
+  const wing = ids ?? wingPlan(c).map((i) => i.id);
+  return wingSlots(c).map((s): WingSeatView => {
+    const craft = s.open ? c.interceptors.find((i) => i.id === wing[s.no - 1]) : undefined;
+    if (!craft) return { no: s.no, open: s.open, needText: s.needText, craft: null };
+    const block = launchBlocker(c, craft);
+    return {
+      no: s.no,
+      open: true,
+      needText: '',
+      craft: { id: craft.id, name: craft.name, look: craftLook(craft), callsign: pilotOf(c, craft.id)?.callsign ?? null, ready: block === null, status: block ?? '출격 가능' },
+    };
+  });
+}
+
+export function seatRole(no: number): string {
+  return no === 1 ? '편대장 · 직접 조종' : `동료 ${no - 1}`;
 }
 
 // ─── 부품 칸 ───

@@ -3,6 +3,7 @@
 // 7.7에 없는 것은 "확장"으로 표시하고 모두 선택 필드로 둔다(메타 변환 함수가 채우지 않아도 화면이 동작한다).
 // 전략층 공통 계약(8.3)에 아직 없는 ID·종류 타입은 여기서 정의한다. 계약에 생기면 그쪽에서 가져온다(UfoClass·AirContact 는 이미 squad/contract).
 // 수치·명칭은 모두 [잠정]이다.
+import type { WingSeatView } from '../hangar/model';
 import type { SpeakerId } from '../../content/commandLines';
 import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
 import type { MissionIntelView } from '../base/missionIntel';
@@ -78,6 +79,8 @@ export interface CommandViewModel {
   shortcuts?: ShortcutView[];
   /** 월간 보고 상세 (monthlyReport 카드에 서류로 보여 준다) */
   report?: MonthlyReportView | null;
+  /** 편대 자리 (wingSlotOpen 카드의 그림) */
+  wingSeats?: readonly WingSeatView[];
 }
 
 export interface AreaView {

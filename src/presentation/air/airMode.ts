@@ -14,6 +14,7 @@ import { audio } from '../../audio';
 import type { AirLaunch, AirReport } from '../../squad/contract';
 import { AirRenderer } from './airRenderer';
 import { opIconCanvas, resultArtCanvas, type ResultArtKind } from './resultArt';
+import { wingBriefPanel } from './wingBrief';
 import './air.css';
 
 export interface AirRunOptions {
@@ -25,6 +26,8 @@ export interface AirRunOptions {
   parent?: HTMLElement;
   /** 결과 화면 없이 종료 즉시 onEnd (자동 진행·테스트용) */
   skipResult?: boolean;
+  /** 주면 멈춘 채 편대 명령 안내를 먼저 보이고, 확인하면 부른 뒤 시작한다 (첫 편대 출격) */
+  wingBrief?: () => void;
   /** 개발·검증용: 봇이 조종한다 */
   bot?: boolean;
 }
@@ -39,7 +42,7 @@ export interface AirFrameMetrics {
 export interface AirRunHandle {
   readonly state: AirState;
   readonly renderer: AirRenderer;
-  /** 현재 화면: run | paused | result | closed (런 안 레벨업은 없다, 결정 47) */
+  /** 현재 화면: run | brief(첫 편대 안내) | paused | result | closed (런 안 레벨업은 없다, 결정 47) */
   readonly screen: string;
   pause(): void;
   resume(): void;
@@ -101,7 +104,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   renderer.resize();
 
   const held = new Set<string>();
-  let screen: 'run' | 'paused' | 'result' | 'closed' = 'run';
+  let screen: 'run' | 'brief' | 'paused' | 'result' | 'closed' = 'run';
   let bot = opts.bot ?? false;
   let accumulator = 0;
   let last = 0;
@@ -231,6 +234,16 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   }
 
   // ─── 흐름 ───
+  /** 편대 안내를 읽고 교전을 시작한다 */
+  function startBriefed(): void {
+    if (screen !== 'brief') return;
+    screen = 'run';
+    accumulator = 0;
+    held.clear();
+    showPanel(null);
+    opts.wingBrief?.();
+  }
+
   function pause(): void {
     if (screen !== 'run' || state.phase !== 'playing') return;
     screen = 'paused';
@@ -304,6 +317,12 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
         else if (e.code in ORDER_KEYS) setWingOrder(state, ORDER_KEYS[e.code]);
         else if (e.code === 'Escape') escDownAt = clock;
         else if (e.code === 'KeyP') pause();
+        break;
+      case 'brief':
+        if (e.code === 'Enter' || e.code === 'Escape') {
+          e.preventDefault();
+          startBriefed();
+        }
         break;
       case 'paused':
         if (e.code === 'Escape' || e.code === 'KeyP') resume();
@@ -404,7 +423,7 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
   function frame(now: number): void {
     if (screen === 'closed') return;
     // 공중전 화면 동안 app.ts 의 setMode 보다 앞서는 음악 모드 (같은 값이면 아무 일도 안 한다)
-    audio.setOverride(screen === 'paused' ? 'airPaused' : screen === 'result' ? 'airResult' : 'air');
+    audio.setOverride(screen === 'paused' || screen === 'brief' ? 'airPaused' : screen === 'result' ? 'airResult' : 'air');
     const m = handle.metrics;
     if (m && last) m.frame.push(now - last);
     const real = last ? Math.min((now - last) / 1000, MAX_FRAME) : 0;
@@ -453,6 +472,11 @@ export function startAirRun(launch: AirLaunch, opts: AirRunOptions): AirRunHandl
     renderer.render(state, clock);
     if (m) m.render.push(performance.now() - r0);
     raf = requestAnimationFrame(frame);
+  }
+  if (opts.wingBrief && !bot && state.wingSize > 1) {
+    screen = 'brief';
+    showPanel(wingBriefPanel(state.craft.slice(1).map((c) => c.pilot?.callsign ?? c.name), state.wingOrder, startBriefed));
+    (overlay.querySelector('.air-primary') as HTMLButtonElement | null)?.focus({ preventScroll: true });
   }
   raf = requestAnimationFrame(frame);
   return handle;
