@@ -225,8 +225,8 @@ export function idleItems(c: CampaignState): IdleItem[] {
     out.push({
       id: 'satellite',
       label: '창고의 위성',
-      detail: region ? `${regionName(region.id)}에 올릴 수 있다` : '위성 통신소 용량이 찼다',
-      action: region ? '지역 보기' : '통신소 짓기',
+      detail: region ? `${regionName(region.id)}에 올릴 수 있다` : '위성 관제소 용량이 찼다',
+      action: region ? '지역 보기' : '관제소 짓기',
       pic: { type: 'item', id: 'satellite' },
       ready: region !== undefined,
       ...(stock > 1 ? { count: stock } : {}),
