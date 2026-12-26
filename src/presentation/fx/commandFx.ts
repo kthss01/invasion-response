@@ -472,7 +472,7 @@ function drawLink(ctx: Ctx, state: RunState, at: number): void {
   }
 }
 
-const ORDER_GROUND: Record<CommandOrderId, GroundDraw> = { order_charge: drawCharge, order_fire: drawFire, order_focus: drawFocus, order_hold: drawHold, order_cover: drawCover, order_link: () => {} };
+const ORDER_GROUND: Record<CommandOrderId, GroundDraw> = { order_charge: drawCharge, order_fire: drawFire, order_focus: drawFocus, order_hold: drawHold, order_cover: drawCover, order_link: () => {}, order_advance: () => {}, order_barrage: () => {}, order_fortify: () => {} };
 
 // ─── 대원 위의 표시 ───────────
 

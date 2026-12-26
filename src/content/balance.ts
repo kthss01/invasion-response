@@ -253,9 +253,12 @@ export const BALANCE = {
   classes: {
     rookie: { weapon: 'rifle' },
     assault: { weapon: 'shotgun' },
+    infantry: { weapon: 'rifle' },
+    rocketeer: { weapon: 'rifle' },
     heavy: { weapon: 'mg' },
     sniper: { weapon: 'sniperRifle' },
     support: { weapon: 'rifle' },
+    engineer: { weapon: 'rifle' },
   } as Record<ClassId, ClassStats>,
   squadWeapons: {
     // 한 발 피해는 장전으로 잃는 시간만큼 올려, 장전 포함 시간당 화력이 장전 도입 전과 비슷하게 맞췄다 [잠정].

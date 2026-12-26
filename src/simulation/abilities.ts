@@ -92,8 +92,8 @@ export function healRadius(state: RunState, s: Soldier): number {
 }
 
 /** 의무병 s 의 야전 지휘가 닿는 반경. 화면의 원도 이 값으로 그린다 */
-export function fieldCommandRadius(state: RunState, s: Soldier): number {
-  return state.balance.squad.fieldCommand.radius * (mastered(s, 'support', 1, 1) ? MASTERY_FX.backing.radiusMul : 1);
+export function fieldCommandRadius(state: RunState, _s?: Soldier): number {
+  return state.balance.squad.fieldCommand.radius;
 }
 
 /** 갈래 전문화로 빨라지는 쿨다운 (createSoldier 끝). 로켓과 의무 장비는 rocketInterval·healInterval 이 센다 */

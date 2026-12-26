@@ -2,7 +2,6 @@
 // 분대 장치(방어 드론 orbit, 충격파 pulse — 분대 중심 기준), 아군 탄 이동·충돌(관통·폭발).
 // 조준 흩어짐은 조준 능력치로 정해지고 aimRng 로 굴린다(설계 3.1절).
 import { distSq } from '../core/math';
-import { RELOAD_MODS } from '../content/classes';
 import { farEyeMul, onShotMissed, takeTrackingSpread } from './genes';
 import { damageEnemy, scaledDamage } from './combat';
 import { mindAimZero } from './controllers';
@@ -432,19 +431,11 @@ function startReload(state: RunState, s: Soldier): void {
   state.events.push({ type: 'soldierReload', index: s.index, x: s.x, y: s.y, kind: s.weapon, duration: total, perShell: w.reloadPerRound, manual: s.reloadManual });
 }
 
-/** 장전 시간 배율: 대원 능력·장비 × 탄약 분배(반경 안 다른 활동 의무병이 있으면) × 전투 자극제(12.10) */
+/** 장전 시간 배율: 대원 능력·장비 × 전투 자극제(12.10) */
 function reloadMul(state: RunState, s: Soldier): number {
   let mul = s.mods.reloadMul * shiftReloadMul(state);
   if (s.reloadManual && s.ammo > 0) mul *= state.balance.squad.manualReload.timeMul; // 약실에 한 발이 남은 직접 장전
   if (inCombatStim(state, s)) mul *= state.balance.abilityFx.combatStim.reloadMul;
-  const r = state.balance.squad.ammoShareRadius;
-  for (const o of state.squad) {
-    if (o === s || o.state !== 'active' || o.mods.ammoShare <= 0) continue;
-    if (distSq(o.x, o.y, s.x, s.y) <= r * r) {
-      mul *= RELOAD_MODS.ammoShareReloadMul;
-      break;
-    }
-  }
   return mul;
 }
 

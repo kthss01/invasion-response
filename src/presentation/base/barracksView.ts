@@ -327,10 +327,13 @@ function soldierDetail(vm: BaseViewModel, s: SoldierRecord, cb: BaseCallbacks, o
 
 /** 병과의 역할 한 줄 [잠정] */
 const CLASS_ROLE: Record<CombatClassId, string> = {
-  assault: '파고들어 가까운 적을 쓸어낸다',
-  heavy: '몰린 무리를 폭발과 탄막으로 지운다',
+  assault: '다가온 무리를 산탄으로 쓸어내고 밀어낸다',
+  infantry: '쉬지 않고 쏘며 분대의 화력을 받친다',
+  rocketeer: '몰린 무리와 큰 적을 폭발로 지운다',
+  heavy: '탄막으로 앞을 막고 무리를 느리게 한다',
   sniper: '멀리 있는 강한 적을 한 발에 잡는다',
-  support: '다친 대원을 살리고 분대를 받친다',
+  support: '드론을 날려 대원을 고치고 싸운다',
+  engineer: '포탑과 폭약을 놓아 자리를 만든다',
 };
 
 /** 이 대원이 그 병과가 된 모습: 얼굴은 그대로, 차림과 총은 병과의 것 */

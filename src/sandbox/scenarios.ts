@@ -1,6 +1,7 @@
 // 테스트 모드 상황 카드 (결정 75): 바로 해 볼 수 있는 상황 묶음. 카드마다 한 줄 설명과 "무엇을 봐야 하는지"를 둔다.
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
+import { CLASS_NAMES } from '../content/content';
 import { COMMAND_ORDER_LIST, type CommandOrderDef } from '../content/commandOrders';
 import { SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../content/squadSpecialties';
 import type { TacticId } from '../content/survivorShift';
@@ -194,6 +195,9 @@ function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
   const captain = (classId: ClassId, augments?: SandboxSoldierConfig['augments']): SandboxSoldierConfig => soldier(classId, 6, 'laser', { armor: 'armor_alloy', ...(augments ? { augments } : {}) });
   switch (o.role) {
     case 'assault': return [captain('assault'), heavy, sniper, support];
+    case 'infantry': return [captain('infantry'), heavy, sniper, support];
+    case 'rocketeer': return [captain('rocketeer'), assault, sniper, support];
+    case 'engineer': return [captain('engineer'), assault, heavy, support];
     case 'heavy': return [captain('heavy'), assault, sniper, support];
     case 'sniper': return [captain('sniper'), assault, heavy, support];
     case 'support': return [captain('support'), assault, heavy, sniper];
@@ -202,12 +206,12 @@ function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
   }
 }
 
-/** 지휘 명령 여섯 장 (18 문서 4절). "버텨라"는 분대가 위태로워야 나가므로 체력을 깎고 시작한다 */
+/** 지휘 명령 아홉 장 (18 문서 4절). "버텨라"는 분대가 위태로워야 나가므로 체력을 깎고 시작한다 */
 const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
   id: `command-${o.role}`,
   lab: 'ground',
   group: 'command',
-  name: `${{ assault: '돌격병', heavy: '중화기병', sniper: '저격병', support: '의무병', mech: '기갑병', psi: '감응병' }[o.role]} 대위 — ${o.name}`,
+  name: `${{ ...CLASS_NAMES, mech: '기갑병', psi: '감응병' }[o.role]} 대위 — ${o.name}`,
   line: `${o.when} 명령을 내린다. ${o.text}.`,
   watch: ['누가 어떤 명령을 내렸는지 보이는지', '명령이 걸린 몇 초 동안 분대가 달라지는지', '분대장이 쓰러지면 병장이 지휘를 이어받는지'],
   apply: (c) => ground(c, `command-${o.role}`, {

@@ -18,7 +18,7 @@ import { type BaseCallbacks, button, el, rankBadge, rosterSubject } from './view
 
 const FACES_SHOWN = 6;
 
-const ROLE_NAMES: Record<CombatRole, string> = { assault: CLASS_NAMES.assault, heavy: CLASS_NAMES.heavy, sniper: CLASS_NAMES.sniper, support: CLASS_NAMES.support, mech: '기갑병', psi: '감응병' };
+const ROLE_NAMES: Record<CombatRole, string> = { ...CLASS_NAMES, mech: '기갑병', psi: '감응병' };
 
 /** 시설 조건은 화면 위 안내 카드가 한 번만 말한다 */
 const ownNeeds = (needs: readonly RequirementView[]): RequirementView[] => needs.filter((n) => n.text !== SCHOOL_NEED);

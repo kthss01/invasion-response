@@ -1,7 +1,7 @@
 // 분대장 지휘 보너스(분대 설계 3.2, 07 3.4)와 장전 관련 능력·장비 (07 개정, 결정 28).
 import { describe, expect, it } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { RELOAD_MODS, commandBonus } from '../src/content/classes';
+import { commandBonus } from '../src/content/classes';
 import { activeCommand, damageSoldier } from '../src/simulation/squad';
 import { step } from '../src/simulation/simulation';
 import { aimSpread } from '../src/simulation/weapons';
@@ -55,7 +55,7 @@ describe('장전 능력·장비', () => {
     };
     const base = reloadOf([], 'none');
     expect(base).toBeCloseTo(BALANCE.squadWeapons.sniperRifle.reloadTime, 6);
-    expect(reloadOf([], 'near')).toBeCloseTo(base * RELOAD_MODS.ammoShareReloadMul, 6);
+    expect(reloadOf([], 'near')).toBeCloseTo(base * 0.7, 6);
     expect(reloadOf([], 'far')).toBeCloseTo(base, 6);
   });
 

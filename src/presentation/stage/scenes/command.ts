@@ -17,8 +17,11 @@ interface Man {
 const KIT: Readonly<Record<Role, readonly [WeaponKind, GunId]>> = {
   sniper: ['sniper', 'sniperRifle'],
   assault: ['shotgun', 'pumpShotgun'],
-  support: ['rifle', 'assaultRifle'],
+  support: ['rifle', 'carbine'],
   heavy: ['mg', 'hmg'],
+  infantry: ['rifle', 'assaultRifle'],
+  rocketeer: ['rifle', 'carbine'],
+  engineer: ['rifle', 'carbine'],
 };
 const man = (cls: Role, x: number, g: number, officer = false): Man => ({ cls, x, g, kind: KIT[cls][0], gun: KIT[cls][1], officer });
 

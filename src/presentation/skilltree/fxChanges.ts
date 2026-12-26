@@ -2,7 +2,7 @@
 // 숫자는 모두 규칙 데이터(BALANCE.abilityFx·hpCells, 능력의 trigger)에서 읽는다. 없던 행동이면 전 값은 "없음"이다.
 import { BALANCE } from '../../content/balance';
 import { everyNth } from '../../content/cellText';
-import { findAbility, RELOAD_MODS } from '../../content/classes';
+import { findAbility } from '../../content/classes';
 import { squadGunStats } from '../../simulation/gunStats';
 import type { GunId, WeaponTier } from '../../squad/contract';
 import type { StatChange } from './model';
@@ -109,7 +109,7 @@ const ROWS: Readonly<Record<string, (x: FxContext) => StatChange[]>> = {
     ...(x.cells ? [times('의무병의 보호막이 깨질 때 밀어내는 거리', CELLS.ward.breakPushMul)] : []),
   ],
   support_ammo_share: (x) => [
-    times(`반경 ${BALANCE.squad.ammoShareRadius} 안 대원 장전 시간`, RELOAD_MODS.ammoShareReloadMul),
+    times(`반경 ${BALANCE.squad.ammoShareRadius} 안 대원 장전 시간`, 0.7),
     ...(x.cells ? [row('깨진 보호막을 다시 걸기까지', sec(CELLS.ward.restSec), sec(CELLS.ward.restSec * CELLS.ward.ammoShareRestMul))] : []),
   ],
   support_rally: (x) => [gain('일으킨 대원의 체력', x.cells ? `${CELLS.medic.rallyCells}칸` : `${Math.round(FX.rally.hpFrac * 100)}%`)],

@@ -232,6 +232,12 @@ function called(state: RunState, c: CommandRun, m: Soldier, id: CommandOrderId):
       return crowded(state, m, COMMAND.cover);
     case 'order_link':
       return crowded(state, m, COMMAND.link);
+    case 'order_advance':
+      return crowded(state, m, COMMAND.advance);
+    case 'order_barrage':
+      return crowded(state, m, COMMAND.barrage);
+    case 'order_fortify':
+      return crowded(state, m, COMMAND.fortify);
   }
 }
 
@@ -242,6 +248,7 @@ function startOrder(state: RunState, c: CommandRun, m: Soldier, def: CommandOrde
   c.cooldownLeft = c.cooldownMax = commandInterval(def, m.rank, state.launch.campaignMods?.commandBonusMul, c.acting);
   c.moves = 0;
   if (def.id === 'order_charge') hasteSquad(state, c.total, COMMAND.charge.moveMul);
+  if (def.id === 'order_advance') hasteSquad(state, c.total, COMMAND.advance.moveMul);
   if (def.id === 'order_fire') fillMagazines(state);
   if (def.id === 'order_focus') aimAt(c, focusTarget(state, m));
   if (def.id === 'order_cover') c.blocks = COMMAND.cover.blocks[grade(c.senior)];
@@ -282,9 +289,10 @@ function clearOrder(c: CommandRun): void {
   c.pushed.clear();
 }
 
-/** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로가 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
+/** 지휘하던 대원이 쓰러져 명령이 끊긴다. 돌격 앞으로와 엄호 전진이 건 가속도 함께 거둔다 (소형 장비의 더 긴 가속은 남긴다) */
 function cutOrder(state: RunState, c: CommandRun): void {
   if (c.order === 'order_charge') cutHaste(state, c.left, COMMAND.charge.moveMul);
+  if (c.order === 'order_advance') cutHaste(state, c.left, COMMAND.advance.moveMul);
   clearOrder(c);
 }
 

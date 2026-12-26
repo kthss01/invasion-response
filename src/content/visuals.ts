@@ -219,15 +219,18 @@ export const SAMPLE_PALETTE = ['#3ff0d2', '#d8fff7', '#1f8f80'];
 export const DRONE_PALETTE = ['#9fe3ff', '#3d5f78', '#ffffff', '#2b6f9a'];
 export const ROUND_PALETTE = ['#bff4ff', '#ffffff', '#7fd0ff'];
 
-// ---------- 분대 (병과 5종 · 무기 단계 3개) [잠정] ----------
+// ---------- 분대 (병과 8종 · 무기 단계 3개) [잠정] ----------
 
 /** 병과별 전투복 색: 요원 시트의 흰색(main)·회색(shade)을 이 색으로 치환. accent 는 HP 막대 눈금·DOM 병과 표식(.cls-*)과 같다 */
 export const CLASS_COLORS: Record<ClassId, { main: string; shade: string; accent: string }> = {
   rookie: { main: '#b4bca6', shade: '#6c765e', accent: '#b8c0c8' },
   assault: { main: '#e9967a', shade: '#a5523a', accent: '#ff8a5c' },
+  infantry: { main: '#c3c98a', shade: '#767c42', accent: '#c8d46a' },
+  rocketeer: { main: '#e3a0b4', shade: '#96506a', accent: '#ff8fb0' },
   heavy: { main: '#dcc77a', shade: '#8f7a32', accent: '#d9c36a' },
   sniper: { main: '#93d69c', shade: '#3f7d4a', accent: '#7fe08a' },
   support: { main: '#9fd0ff', shade: '#4f86c6', accent: '#7fd4ff' },
+  engineer: { main: '#c9a6e8', shade: '#7a55a0', accent: '#c79bff' },
 };
 
 /** 병과 주무기 종류 (표시명은 content.ts CLASS_WEAPON_NAMES) */
@@ -235,9 +238,12 @@ export type WeaponKind = 'rifle' | 'shotgun' | 'mg' | 'sniper';
 export const CLASS_WEAPON_KIND: Record<ClassId, WeaponKind> = {
   rookie: 'rifle',
   assault: 'shotgun',
+  infantry: 'rifle',
+  rocketeer: 'rifle',
   heavy: 'mg',
   sniper: 'sniper',
   support: 'rifle',
+  engineer: 'rifle',
 };
 
 /** 손에 든 무기 스프라이트: 대원 중심에 놓고 조준 방향으로 16방향을 미리 굽는다 */

@@ -470,7 +470,7 @@ export const MASTERY_SCENES: readonly SceneArt[] = [
       const [give, block] = [0.8, 2.1];
       // [병과, x, 발밑 y, 체력 칸]. 칸이 적은 순서로 둘이 보호막을 받는다
       const squad = [['sniper', 24, 48, 2], ['assault', 76, 56, 3], ['heavy', 62, 82, 4], ['support', 42, 68, 4]] as const;
-      const picked = [...squad].filter(([c]) => c !== 'support').sort((a, b) => a[3] - b[3]).slice(0, MASTERY_FX.backing.shields);
+      const picked = [...squad].filter(([c]) => c !== 'support').sort((a, b) => a[3] - b[3]).slice(0, 2);
       const [mx, mg] = [squad[3][1] + dx, squad[3][2]];
       startLine(s, 14, t);
       // 덤벼드는 적: 앞선 돌격병을 친 한 마리, 중화기병이 막는 둘

@@ -289,6 +289,9 @@ const ORDER_SHOUT: Readonly<Record<CommandOrderId, string>> = {
   order_hold: '버텨라! 아무도 쓰러지지 않는다!',
   order_cover: '내 뒤로! 내가 받아 낸다!',
   order_link: '정신 연결. 내 눈으로 겨눠라.',
+  order_advance: '엄호 전진! 서로 봐주며 움직여!',
+  order_barrage: '화력 요청! 머리 숙여!',
+  order_fortify: '여기에 진지를 세운다!',
 };
 
 /**

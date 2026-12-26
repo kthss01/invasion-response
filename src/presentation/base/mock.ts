@@ -55,9 +55,12 @@ const NAMES = ['한도윤', '서지아', '마태오', '윤하린', '강민재', 
 const NICKS: Record<ClassId, string> = {
   rookie: '새싹',
   assault: '돌파구',
+  infantry: '행군',
+  rocketeer: '유성',
   heavy: '방벽',
   sniper: '매눈',
   support: '등불',
+  engineer: '톱니',
 };
 
 function soldier(

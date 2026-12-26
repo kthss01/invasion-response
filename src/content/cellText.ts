@@ -127,7 +127,8 @@ const TEXT: Readonly<Record<string, () => Text>> = {
     return { description: `주변에 1칸이라도 닳은 대원이 있으면 안개를 뿜어 바로 ${m.cells}칸(기갑병은 ${m.suitCells}칸) 채운다. 안개는 ${t.sec}초 남아 뒤늦게 닿은 대원도 채우고 쓰러진 기갑병을 일으킨다 (${t.every}초마다)` };
   },
   mech_trace_assault: () => ({ description: `돌격병의 흔적: 적과 닿을 때 ${everyNth(BALANCE.mech.trace.assaultMeleeCut)} 막는다` }),
-  mech_trace_heavy: () => ({ description: `중화기병의 흔적: 기갑병 뒤쪽 대원이 맞을 공격을 ${everyNth(BALANCE.mech.trace.heavyBackCut)} 막는다` }),
+  mech_trace_rocketeer: () => ({ description: `로켓병의 흔적: 맞는 원거리 공격을 ${everyNth(BALANCE.mech.trace.rocketeerRangedCut)} 막는다` }),
+  mech_trace_heavy: () => ({ description: `기관총병의 흔적: 기갑병 뒤쪽 대원이 맞을 공격을 ${everyNth(BALANCE.mech.trace.heavyBackCut)} 막는다` }),
   mech_trace_support: () => ({ description: `의무병의 흔적: 기갑병 주변 대원이 맞을 공격을 ${everyNth(BALANCE.mech.trace.supportCut)} 막는다` }),
   // ─── 유전자 강화 ───
   second_heart: () => {

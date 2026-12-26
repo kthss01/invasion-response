@@ -1,5 +1,5 @@
 // 기갑병(기계화 병사) 규칙 데이터 (강화 병사 계획 docs/design/09-enhanced-soldiers.md 4절).
-// 역할: 앞에서 무리를 받아 내는 중장갑. 중화기병(멀리서 넓게 묶는 제압 사격·로켓)과 겹치지 않게 사거리가 짧고, 감속·거치가 없다.
+// 역할: 앞에서 무리를 받아 내는 중장갑. 기관총병(멀리서 넓게 묶는 제압 사격)과 겹치지 않게 사거리가 짧고, 감속·거치가 없다.
 // 이름과 수치는 모두 [잠정]이며 원작 명칭을 쓰지 않는다. 규칙은 src/simulation/mech.ts 가 읽는다.
 import type { CombatClassId, AbilityDef } from './classes';
 import type { MechBuild, RankIndex, ResourceBag, UnlockId, WeaponTier } from '../squad/contract';
@@ -38,9 +38,12 @@ export const MECH_ABILITIES: readonly MechAbilityDef[] = [
   { id: 'mech_mines', suit: 3, name: '기뢰 살포', description: '적이 오는 쪽에 기뢰 5개를 벽처럼 뿌린다. 밟으면 터지며 파편이 바깥쪽으로 튄다', trigger: { kind: 'cooldown', cooldownSec: 14, condition: 'targetInRange' }, icon: 'mech-mines' },
   { id: 'mech_shock', suit: 3, name: '전기 충격파', description: '둘러싸이면 전기가 적과 적 사이로 튀어 피해를 주고 1.8초 동안 멈춘다. 보스는 멈추지 않는다', trigger: { kind: 'cooldown', cooldownSec: 11, condition: 'enemiesNear' }, icon: 'mech-shock' },
   { id: 'mech_trace_assault', trace: 'assault', name: '몸싸움', description: '돌격병의 흔적: 닿은 적에게 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'dodge' },
-  { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '중화기병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
+  { id: 'mech_trace_infantry', trace: 'infantry', name: '이동 사격', description: '보병의 흔적: 걸으면서 쏘면 기관포가 덜 퍼진다', trigger: { kind: 'passive' }, icon: 'focus-fire' },
+  { id: 'mech_trace_rocketeer', trace: 'rocketeer', name: '폭발 내성', description: '로켓병의 흔적: 원거리 공격에 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'shock' },
+  { id: 'mech_trace_heavy', trace: 'heavy', name: '등 뒤 지키기', description: '기관총병의 흔적: 기갑병 뒤쪽 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'guard' },
   { id: 'mech_trace_sniper', trace: 'sniper', name: '고정 조준', description: '저격병의 흔적: 멈춰서 쏘면 기관포가 덜 퍼진다', trigger: { kind: 'passive' }, icon: 'steady' },
   { id: 'mech_trace_support', trace: 'support', name: '보호 구역', description: '의무병의 흔적: 기갑병 주변 대원이 받는 피해가 줄어든다', trigger: { kind: 'passive', condition: 'always' }, icon: 'shelter' },
+  { id: 'mech_trace_engineer', trace: 'engineer', name: '자가 정비', description: '기술병의 흔적: 쓰러졌을 때 더 빨리 수리된다', trigger: { kind: 'passive', condition: 'always' }, icon: 'turret' },
 ];
 
 /** 그 단계에서 고를 수 있는 능력 2개 */
@@ -140,6 +143,9 @@ export const MECH_BALANCE = {
   /** 흔적 능력 */
   trace: {
     assaultMeleeCut: 0.2,
+    infantryMoveSpreadMul: 0.65,
+    rocketeerRangedCut: 0.2,
+    engineerRepairMul: 1.7,
     heavyBackCut: 0.2,
     heavyBackRadius: 150,
     sniperSpreadMul: 0.55,

@@ -1062,6 +1062,10 @@ export function classBackdrop(classId: ClassId, x: number, y: number): number {
       return x % 5 === 2 || y % 5 === 2 ? 7 : 0;
     case 'assault': // 돌진 사선
       return (x - y + 64) % 7 === 0 || (x - y + 64) % 7 === 1 ? 9 : 0;
+    case 'infantry': // 갈매기 줄
+      return (y + Math.abs((x % 10) - 5)) % 8 === 0 ? 9 : 0;
+    case 'rocketeer': // 큰 동심 폭발 고리
+      return Math.abs(Math.hypot(x - 26, y - 26) % 8) < 1 ? 9 : 0;
     case 'heavy': // 아래쪽 경고 띠
       return y >= 26 && Math.floor((x + y) / 2) % 2 === 0 ? 12 : y % 8 === 0 ? 5 : 0;
     case 'sniper': {
@@ -1071,6 +1075,8 @@ export function classBackdrop(classId: ClassId, x: number, y: number): number {
     }
     case 'support': // 작은 십자
       return (x % 8 === 4 && y % 8 >= 3 && y % 8 <= 5) || (y % 8 === 4 && x % 8 >= 3 && x % 8 <= 5) ? 9 : 0;
+    case 'engineer': // 설계도 모눈과 귀퉁이 표시
+      return x % 8 === 0 || y % 8 === 0 ? (x % 8 === 0 && y % 8 === 0 ? 14 : 5) : 0;
   }
 }
 

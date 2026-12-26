@@ -2,7 +2,7 @@
 import { MISSION_XP } from '../src/meta/promotion';
 import { BALANCE } from '../src/content/balance';
 import { describe, expect, it } from 'vitest';
-import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, RELOAD_MODS, HUD_ABILITY_SLOTS, WEAPON_MAGAZINES, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
+import { ABILITIES, CLASS_RULES, COMBAT_CLASSES, FIXED_ABILITY_RANKS, NICKNAMES, RANK_XP, HUD_ABILITY_SLOTS, WEAPON_MAGAZINES, abilityOptions, commandBonus, findAbility, hudAbilities, weaponInfo } from '../src/content/classes';
 import { ITEMS, STARTING_INVENTORY, WEAPON_TIERS, findItem, weaponDisplayName } from '../src/content/items';
 import { GUNS, TARGET_PRIORITIES, gunAllowed, gunDisplayName, gunItemId, gunStats, gunStockItem, parseGunItemId } from '../src/content/guns';
 import { AREAS, GENERAL_EXTRA_REWARDS, GENERAL_MISSIONS, REGIONS, findRegionByName, STORY_MISSIONS, STORY_CHAPTER_COUNT, storyMissionPlayable } from '../src/content/missions';
@@ -131,7 +131,6 @@ describe('장비', () => {
     // 결정 54: 단순 장전 능력(빠른 손)은 행동형 능력으로 바뀌었고, 장전 보정 능력은 탄띠 급탄·탄약 분배가 남는다
     for (const id of ['heavy_ammo_belt', 'support_ammo_share']) expect(findAbility(id), id).toBeDefined();
     for (const id of ['assault_quick_hands', 'sniper_quick_hands']) expect(findAbility(id), id).toBeUndefined();
-    expect(RELOAD_MODS.ammoShareReloadMul).toBe(0.7);
     expect(findItem('grenade')?.effect.cooldown).toBeGreaterThan(0); // 수류탄: 횟수 제한 없이 쿨타임 (결정 94)
   });
 
