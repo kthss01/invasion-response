@@ -186,7 +186,7 @@ export class CombatFx {
         case 'soldierFired':
           {
             const s = this.state?.squad[ev.index];
-            this.weapon.fired(ev.kind, s?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY, s && s.abilityStates.length > 0 ? shotStyle(s) : null);
+            this.weapon.fired(ev.kind, s?.tier ?? 'conventional', ev.index, ev.x, ev.y, ev.dirX, ev.dirY, s && s.abilityStates.length > 0 ? shotStyle(s) : null, s?.gun ?? null);
           }
           break;
         case 'bossDash':
