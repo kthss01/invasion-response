@@ -25,6 +25,24 @@ const LANE_GAP = 4;
 /** 굵은 줄기(대구경 산탄의 알, 탄막의 예광탄) 길이 배율과 탄막 예광탄 길이 (wu) */
 const BUCK_LEN = 2.6;
 const SWEEP_LEN = 46;
+/**
+ * 병과 능력이 바꾼 탄 (19 문서 2.3절): 길이(wu), 바깥 색과 굵기, 심의 색.
+ * 철갑탄은 길고 굵은 풀빛, 고폭탄은 짧고 굵은 주황 덩이, 파편은 짧은 보라 가시다
+ */
+const SPECIAL = {
+  ap: { len: 40, glow: 'rgba(200, 212, 106, 0.55)', width: 7, core: '#f6ffd8', coreWidth: 2.5 },
+  he: { len: 13, glow: '#ff9a3a', width: 8, core: '#fff3d0', coreWidth: 3.5 },
+  shard: { len: 12, glow: 'rgba(199, 155, 255, 0.7)', width: 4, core: '#ffffff', coreWidth: 1.5 },
+} as const;
+type Special = keyof typeof SPECIAL;
+const SPECIALS = Object.keys(SPECIAL) as Special[];
+
+/** 탄이 병과 능력으로 달라 보이는가 (순수 함수) */
+export function specialRound(pr: Pick<Projectile, 'act' | 'he'>): Special | null {
+  if (pr.he) return 'he';
+  return pr.act === 'ap' || pr.act === 'shard' ? pr.act : null;
+}
+
 /** 산탄 근거리 충격으로 보는 거리 (wu) */
 export const SHOTGUN_CLOSE = 120;
 
@@ -140,6 +158,7 @@ export class WeaponFx {
   readonly cones: Cone[] = [];
   private readonly segs: Record<WeaponTier, number[]> = { conventional: [], laser: [], pulse: [] };
   private readonly fat: Record<WeaponTier, number[]> = { conventional: [], laser: [], pulse: [] };
+  private readonly special: Record<Special, number[]> = { ap: [], he: [], shard: [] };
   private readonly styles: (ShotStyle | null)[] = [];
   /** 검증용 집계 */
   readonly stats = { impacts: 0, pierces: 0, casings: 0 };
@@ -166,6 +185,12 @@ export class WeaponFx {
       // 로켓 후폭풍
       for (let k = 0; k < 3; k++) kit.smoke(x - dx * (14 + k * 9), y - dy * (14 + k * 9), 9 + k * 3, 0.5 + k * 0.1, '#6a6660', 0.4, -dx * 40, -dy * 40);
       kit.burst(x - dx * 14, y - dy * 14, { n: 6, colors: ['#ffe08a', '#ff9a3a'], speed: [60, 150], life: [0.12, 0.25], angle: Math.atan2(-dy, -dx), spread: 0.9, streak: 1 });
+      return;
+    }
+    if (kind === 'grenade') {
+      // 총열 유탄: 퉁 하고 나가는 짧은 연기와 흰 불티
+      kit.smoke(x + dx * 20, y + dy * 20, 8, 0.4, '#8c877e', 0.35, dx * 36, dy * 36 - 8);
+      kit.burst(x + dx * 20, y + dy * 20, { n: 4, colors: ['#ffffff', '#c8d46a'], speed: [70, 160], life: [0.1, 0.2], angle: Math.atan2(dy, dx), spread: 0.8, streak: 1 });
       return;
     }
     if (!w) return;
@@ -285,7 +310,8 @@ export class WeaponFx {
   /** 탄 궤적: 단계별로 모아 한 번에 긋는다 */
   drawTrails(ctx: CanvasRenderingContext2D, state: RunState): void {
     for (const t of TIERS) this.segs[t].length = this.fat[t].length = 0;
-    // 총 쏘는 모습을 바꾸는 능력 (대구경 산탄, 넓은 살포, 탄막): 대원마다 한 번만 살핀다
+    for (const k of SPECIALS) this.special[k].length = 0;
+    // 총 쏘는 모습을 바꾸는 능력 (대구경 산탄, 넓은 살포, 탄막, 집중 사격): 대원마다 한 번만 살핀다
     this.styles.length = 0;
     for (const s of state.squad) this.styles[s.index] = s.abilityStates.length > 0 ? shotStyle(s) : null;
     for (const pr of state.projectiles) {
@@ -293,13 +319,18 @@ export class WeaponFx {
       if (!w || !this.kit.visible(pr.x, pr.y, 0)) continue;
       let len = TRAIL_LEN[w][pr.tier];
       if (len === 0) continue;
-      const st = pr.owner >= 0 ? this.styles[pr.owner] : null;
       const sp = Math.hypot(pr.vx, pr.vy) || 1;
+      const sk = specialRound(pr);
+      if (sk) {
+        this.special[sk].push(pr.x - (pr.vx / sp) * SPECIAL[sk].len, pr.y - (pr.vy / sp) * SPECIAL[sk].len, pr.x, pr.y);
+        continue;
+      }
+      const st = pr.owner >= 0 ? this.styles[pr.owner] : null;
       let segs = this.segs[pr.tier];
       if (st && w === 'shotgun' && st.buck) {
         len *= BUCK_LEN;
         segs = this.fat[pr.tier];
-      } else if (st && w === 'mg' && st.sweep) {
+      } else if (st && (w === 'mg' || w === 'rifle') && st.sweep) {
         len = SWEEP_LEN;
         segs = this.fat[pr.tier];
       }
@@ -344,6 +375,26 @@ export class WeaponFx {
       ctx.stroke();
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+    // 병과 능력의 탄: 철갑탄, 고폭탄, 파편
+    for (const k of SPECIALS) {
+      const s = this.special[k];
+      if (s.length === 0) continue;
+      const look = SPECIAL[k];
+      ctx.beginPath();
+      for (let i = 0; i < s.length; i += 4) {
+        ctx.moveTo(s[i], s[i + 1]);
+        ctx.lineTo(s[i + 2], s[i + 3]);
+      }
+      ctx.strokeStyle = 'rgba(5, 8, 12, 0.55)';
+      ctx.lineWidth = look.width + 3;
+      ctx.stroke();
+      ctx.strokeStyle = look.glow;
+      ctx.lineWidth = look.width;
+      ctx.stroke();
+      ctx.strokeStyle = look.core;
+      ctx.lineWidth = look.coreWidth;
       ctx.stroke();
     }
     for (const c of this.cones) this.drawCone(ctx, c);

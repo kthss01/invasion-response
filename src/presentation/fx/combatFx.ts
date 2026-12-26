@@ -10,6 +10,7 @@ import { BossFx } from './bossFx';
 import { Callouts } from './callout';
 import { ClassFx, setActiveClassFx, shotStyle } from './classFx';
 import { gearFx } from '../gearView';
+import { KitFx, setActiveKitFx } from '../kitView';
 import { bossAction, civilianFx, drawBossCharge, linkBroken, linkFormed, stageCleared } from './chapterFx';
 import { BIG_DAMAGE, DamageNumbers } from './damageNumbers';
 import { drawHazardEdges, hazardBlast, structureBlast } from './hazardFx';
@@ -36,6 +37,8 @@ export class CombatFx {
   readonly callouts = new Callouts();
   /** 병과 능력의 전장 그림과 이름표 (classFx.ts) */
   readonly classes = new ClassFx(this.kit, this.callouts);
+  /** 포탑·폭약·드론처럼 병과가 전장에 세우고 띄우는 것 (kitView.ts) */
+  readonly kits = new KitFx(this.kit);
   private state: RunState | null = null;
   private family: CrowdFamily = 'vanguard';
   /** 마지막으로 그린 순간의 적 배열. 그 뒤에 죽은 적의 외형·크기를 여기서 찾는다 */
@@ -56,6 +59,7 @@ export class CombatFx {
     this.ability.clear();
     this.callouts.clear();
     this.classes.clear();
+    this.kits.clear();
     this.state = null;
     this.enemies = [];
     this.crit = false;
@@ -87,6 +91,7 @@ export class CombatFx {
     let kills = 0;
     for (const ev of events) {
       this.classes.note(ev, this.state);
+      this.kits.note(ev, this.state);
       switch (ev.type) {
         case 'critHit':
           this.crit = true;
@@ -253,6 +258,7 @@ export class CombatFx {
     this.status.update(dt, this.state);
     this.ability.update(dt, this.state);
     this.classes.update(dt);
+    this.kits.update(dt);
     this.callouts.update(dt);
     const shake = this.kit.shake;
     this.kit.shake = 0;
@@ -274,6 +280,7 @@ export class CombatFx {
     this.boss.track(state);
     this.classes.track(state);
     setActiveClassFx(this.classes);
+    setActiveKitFx(this.kits);
     this.kit.drawGround(ctx);
     this.status.drawGround(ctx, state, state.time);
     this.classes.drawGround(ctx, state);
@@ -281,6 +288,7 @@ export class CombatFx {
 
   /** 탄 궤적·명중·처치·폭발. 적 탄과 조준 예고(objectiveView)보다 먼저 그려 예고를 가리지 않는다 */
   drawMid(ctx: CanvasRenderingContext2D, state: RunState): void {
+    this.kits.drawMid(ctx, state); // 포탑과 탄약 상자는 적 위, 탄 줄기와 연기 아래
     this.weapon.drawTrails(ctx, state);
     this.classes.drawMid(ctx);
     this.kit.drawAir(ctx);
@@ -297,7 +305,7 @@ export class CombatFx {
   }
 
   counts() {
-    return { ...this.kit.counts(), class: this.classes.counts(), callouts: this.callouts.items.length, texts: this.numbers.items.length, beams: this.weapon.beams.length, cones: this.weapon.cones.length };
+    return { ...this.kit.counts(), class: this.classes.counts(), kits: this.kits.counts(), callouts: this.callouts.items.length, texts: this.numbers.items.length, beams: this.weapon.beams.length, cones: this.weapon.cones.length };
   }
 }
 

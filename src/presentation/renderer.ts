@@ -697,6 +697,7 @@ export class Renderer {
       // 수류탄(점멸)·로켓(불꽃 깜박임): 폭발물 스프라이트
       if (pr.kind === 'grenade' || pr.kind === 'rocket') {
         if (pr.kind === 'grenade' && this.enhanced.lobs(pr.owner)) continue; // 기갑병의 어깨 유탄은 포물선으로 그린다 (enhanced/mechMoves.ts)
+        if (this.fx.classes.draws(pr)) continue; // 유도탄·작은 로켓·총열 유탄은 병과 효과가 몸까지 그린다 (fx/classFx.ts)
         const angle = Math.atan2(pr.vy, pr.vx);
         const frame = Math.floor(state.time * (pr.kind === 'grenade' ? 6 : 16)) % 2;
         const g = ord?.[pr.kind];

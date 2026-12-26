@@ -472,7 +472,134 @@ function drawLink(ctx: Ctx, state: RunState, at: number): void {
   }
 }
 
-const ORDER_GROUND: Record<CommandOrderId, GroundDraw> = { order_charge: drawCharge, order_fire: drawFire, order_focus: drawFocus, order_hold: drawHold, order_cover: drawCover, order_link: () => {}, order_advance: () => {}, order_barrage: () => {}, order_fortify: () => {} };
+/**
+ * 엄호 전진: 대원이 둘씩 번갈아 움직이고 지켜본다. 움직이는 쪽은 발 뒤로 끌리는 흰 줄 셋과 앞의 갈매기,
+ * 지켜보는 쪽은 보는 쪽으로 펼친 흰 호. 0.6초마다 역할이 바뀐다
+ */
+const drawAdvance: GroundDraw = (ctx, state, _c, at) => {
+  const calm = visualSettings().reduceMotion;
+  const turn = calm ? 0 : Math.floor(at / 0.6);
+  const m = Math.hypot(state.moveX, state.moveY);
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.beginPath();
+    for (const s of state.squad) {
+      if (s.state !== 'active') continue;
+      const f = Math.hypot(s.faceX, s.faceY) || 1;
+      const [fx, fy] = [s.faceX / f, s.faceY / f];
+      const y = feetOf(s);
+      if ((s.index + turn) % 2 === 0) {
+        // 지켜보는 쪽: 보는 쪽으로 펼친 호
+        const a = Math.atan2(fy, fx);
+        const r = s.radius + 24;
+        ctx.moveTo(s.x + Math.cos(a - 0.9) * r, y + Math.sin(a - 0.9) * r * 0.6);
+        ctx.ellipse(s.x, y, r, r * 0.6, 0, a - 0.9, a + 0.9);
+      } else {
+        // 움직이는 쪽: 가는 쪽(서 있으면 보는 쪽)의 반대로 끌리는 줄 셋
+        const [dx, dy] = m > 0.1 ? [state.moveX / m, state.moveY / m] : [fx, fy];
+        const k = calm ? 0.5 : (at / 0.6) % 1;
+        for (const o of [-8, 0, 8]) {
+          const d = s.radius + 8 + k * 10 + Math.abs(o) * 0.4;
+          ctx.moveTo(s.x - dx * d - dy * o, y - dy * d + dx * o);
+          ctx.lineTo(s.x - dx * (d + 26) - dy * o, y - dy * (d + 26) + dx * o);
+        }
+      }
+    }
+    ctx.strokeStyle = pass === 0 ? 'rgba(4, 8, 14, 0.6)' : 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = pass === 0 ? 7 : 3;
+    ctx.stroke();
+  }
+  // 움직이는 쪽 앞의 갈매기: 가는 곳을 가리킨다
+  if (m <= 0.1) return;
+  const [dx, dy] = [state.moveX / m, state.moveY / m];
+  for (const s of state.squad) {
+    if (s.state !== 'active' || (s.index + turn) % 2 === 0) continue;
+    const [hx, hy] = [s.x + dx * (s.radius + 20), feetOf(s) + dy * (s.radius + 20) * 0.7];
+    ctx.beginPath();
+    ctx.moveTo(hx - dx * 8 - dy * 9, hy - dy * 8 + dx * 9);
+    ctx.lineTo(hx, hy);
+    ctx.lineTo(hx - dx * 8 + dy * 9, hy - dy * 8 - dx * 9);
+    ctx.strokeStyle = 'rgba(4, 8, 14, 0.6)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+    ctx.strokeStyle = WHITE;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+};
+
+/**
+ * 화력 요청: 장교에게서 떨어질 자리마다 뻗는 흰 사선과, 자리 위에서 내리찍는 큰 갈매기.
+ * 떨어질 자리의 꺾쇠와 내리꽂히는 탄은 kitView 가 그린다 (state.acts.late 의 look 'order')
+ */
+const drawBarrage: GroundDraw = (ctx, state, c, at) => {
+  const m = state.squad[c.index];
+  const spots = state.acts?.late.filter((b) => b.look === 'order') ?? [];
+  if (spots.length === 0) return;
+  const calm = visualSettings().reduceMotion;
+  if (m?.state === 'active') {
+    ctx.beginPath();
+    for (const b of spots) {
+      const [dx, dy] = [b.x - m.x, b.y - m.y];
+      const len = Math.hypot(dx, dy) || 1;
+      for (let d = 30 + (calm ? 0 : (at * 260) % 36); d < len - b.spec.radius; d += 36) {
+        ctx.moveTo(m.x + (dx / len) * d, m.y + (dy / len) * d);
+        ctx.lineTo(m.x + (dx / len) * (d + 14), m.y + (dy / len) * (d + 14));
+      }
+    }
+    ctx.strokeStyle = 'rgba(4, 8, 14, 0.5)';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+  spots.forEach((b, i) => {
+    // 곧 떨어질 자리일수록 갈매기가 낮게 내려온다
+    const k = 1 - b.left / Math.max(1e-6, b.total);
+    drawChevrons(ctx, b.x, b.y - 30 - (1 - k) * 26 + (calm ? 0 : Math.round(Math.sin(at * 9 + i) * 1.5) * PX), 2, 5, WHITE, true);
+  });
+};
+
+/**
+ * 진지 구축: 방벽 셋을 잇는 흰 점선 울타리와 모서리의 못, 방벽마다 안쪽의 갈매기.
+ * 방벽은 gearView 가 그린다 (state.squadFx.plates 의 look 'wall')
+ */
+const drawFortify: GroundDraw = (ctx, state, _c, at) => {
+  const walls = (state.squadFx.plates ?? []).filter((p) => p.look === 'wall' && !p.carry && p.length === undefined);
+  if (walls.length < 2) return;
+  const calm = visualSettings().reduceMotion;
+  const half = state.balance.gear.plate.length / 2;
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  const ends = walls.flatMap((p) => [{ x: p.x - p.ux * half, y: p.y - p.uy * half }, { x: p.x + p.ux * half, y: p.y + p.uy * half }]);
+  // 이웃한 방벽의 끝과 끝을 잇는다: 끝점마다 가장 가까운 다른 방벽의 끝으로
+  for (let i = 0; i < ends.length; i++) {
+    let best = -1;
+    let bd = Infinity;
+    for (let j = 0; j < ends.length; j++) {
+      if (j >> 1 === i >> 1) continue;
+      const d = Math.hypot(ends[j].x - ends[i].x, ends[j].y - ends[i].y);
+      if (d < bd) [best, bd] = [j, d];
+    }
+    if (best < i) continue; // 같은 틈을 두 번 긋지 않는다
+    const [a, b] = [ends[i], ends[best]];
+    for (let d = (calm ? 0 : (at * 20) % 10); d < bd; d += 10) ctx.fillRect(snap(a.x + ((b.x - a.x) / bd) * d) - PX, snap(a.y + ((b.y - a.y) / bd) * d) - PX / 2, PX * 2, PX);
+  }
+  for (const e of ends) {
+    ctx.fillStyle = '#05080c';
+    ctx.fillRect(snap(e.x) - PX * 2, snap(e.y) - PX * 2, PX * 4, PX * 4);
+    ctx.fillStyle = WHITE;
+    ctx.fillRect(snap(e.x) - PX, snap(e.y) - PX, PX * 2, PX * 2);
+  }
+  ctx.globalAlpha = 0.85;
+  const { x, y } = state.player;
+  for (const p of walls) {
+    const d = Math.hypot(x - p.x, y - p.y) || 1;
+    drawChevrons(ctx, p.x + ((x - p.x) / d) * 18, p.y + ((y - p.y) / d) * 18 + 4, 2, 3);
+  }
+  ctx.globalAlpha = 1;
+};
+
+const ORDER_GROUND: Record<CommandOrderId, GroundDraw> = { order_charge: drawCharge, order_fire: drawFire, order_focus: drawFocus, order_hold: drawHold, order_cover: drawCover, order_link: () => {}, order_advance: drawAdvance, order_barrage: drawBarrage, order_fortify: drawFortify };
 
 // ─── 대원 위의 표시 ───────────
 
