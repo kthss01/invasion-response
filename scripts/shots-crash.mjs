@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 
 const all = process.argv.slice(2);
 const flags = Object.fromEntries(all.filter((a) => a.startsWith('--')).map((a) => a.slice(2).split('=')));
-const [url, dir, origins = 'debris,crash,landing', classes = 'scoutSmall,abductor,transport,warship'] = all.filter((a) => !a.startsWith('--'));
+const [url, dir, origins = 'debris,crash,grounded', classes = 'scoutSmall,abductor,transport,warship'] = all.filter((a) => !a.startsWith('--'));
 const seed = Number(flags.seed ?? 42);
 const [w, h] = (flags.size ?? '1366x768').split('x').map(Number);
 mkdirSync(dir, { recursive: true });
@@ -22,7 +22,7 @@ for (const origin of origins.split(',')) {
         const sl = window.__sl;
         sl.app.startRun(seed);
         const squad = sl.app.state.launch.squad;
-        const kind = origin === 'landing' ? 'raid' : 'recover';
+        const kind = origin === 'grounded' ? 'raid' : 'recover';
         sl.app.startCampaignRun({ mission: { id: 'shot', kind, title: '', region: '', difficulty: 1, story: false, rewards: {}, threatOnIgnore: 0, seed, origin, ufoClass }, squad, threat: 0 }, seed);
         sl.tank();
         sl.app.state.time = 10;
