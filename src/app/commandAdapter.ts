@@ -379,7 +379,7 @@ export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
 const AIR_SITE_CARD = {
   crash: { type: 'crashSite', title: '비행체 격추 — 추락지 확인', text: '회수 작전을 작전실에서 고를 수 있다.' },
   debris: { type: 'debrisSite', title: '비행체 공중 폭파 — 잔해 지대 확인', text: '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' },
-  grounded: { type: 'landingSite', title: '비행체 불시착 — 승무원 생존', text: '거의 온전하게 내려앉았다. 출입구를 열고 들어가는 강습 작전이다. 추락지보다 위험하지만 합금이 많고 부품이 온전하다.' },
+  grounded: { type: 'landingSite', title: '비행체 불시착 — 승무원 생존', text: '거의 온전하게 내려앉았다. 출입구를 열고 들어가 좁은 선체 안에서 싸운다. 추락지보다 합금이 많고 부품이 온전하다.' },
 } as const;
 
 /** 공중전 결과 → 사건 카드 */
