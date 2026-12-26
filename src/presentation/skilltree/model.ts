@@ -277,6 +277,23 @@ export function abilityDetail(model: SkillTreeModel, s: SkillTreeSubject, abilit
   return null;
 }
 
+export interface RankDetails {
+  rank: RankIndex;
+  rankName: string;
+  /** 고르지 않고 받는 계급 (일병) */
+  fixed: boolean;
+  /** 갈래 순서의 능력 상세. 하나뿐인 계급은 한 개 */
+  details: AbilityDetail[];
+}
+
+/** 이 능력이 든 계급의 능력 상세 전부: 진급 화면이 좌우로 세워 견준다 */
+export function rankDetails(model: SkillTreeModel, s: SkillTreeSubject, abilityId: string): RankDetails | null {
+  const col = model.columns.find((c) => c.cells.some((x) => x.ability.id === abilityId));
+  if (!col) return null;
+  const details = col.cells.map((c) => abilityDetail(model, s, c.ability.id)).filter((d): d is AbilityDetail => d !== null);
+  return { rank: col.rank, rankName: col.rankName, fixed: col.fixed, details };
+}
+
 /** 처음 열 때 상세에 보일 능력: 지금 고를 수 있는 첫 능력, 없으면 가장 최근에 얻은 능력, 그것도 없으면 일병 능력 */
 export function defaultSelection(model: SkillTreeModel): string {
   if (model.available.length > 0) return model.available[0];

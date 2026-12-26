@@ -242,7 +242,7 @@ function promotions(c: CampaignState): PromotionView[] {
   return out;
 }
 
-/** 능력 ID 목록 → "의무 장비, 야전 지휘" (모르는 ID 는 그대로) */
+/** 능력 ID 목록 → "의무 드론, 제압 사격" (모르는 ID 는 그대로) */
 function abilityNames(ids: readonly string[]): string {
   return ids.map(abilityName).join(', ');
 }
@@ -380,7 +380,7 @@ export function soldierLoadout(c: CampaignState, s: CampaignState['roster'][numb
   };
 }
 
-/** 병과 선택 (결정 37): 대기 대원과 네 병과의 특성·일병 능력·총기·추천 */
+/** 병과 선택 (결정 37): 대기 대원과 일곱 병과의 특성·일병 능력·총기·추천 */
 function classChoiceView(c: CampaignState): ClassChoiceView {
   const rec = recommendedClasses(classAssignmentWeights(c.roster));
   return {
@@ -664,7 +664,7 @@ export const campaignActions = {
   training(c: CampaignState, trainingId: string): AdapterResult {
     return fromMeta(purchaseTraining(c, trainingId));
   },
-  /** 능력 재훈련 (결정 54): 2~6계급 선택을 비운다 */
+  /** 능력 재훈련 (결정 54): 2계급부터 고른 능력을 비운다 */
   retrain(c: CampaignState, soldierId: string): AdapterResult {
     const s = c.roster.find((x) => x.id === soldierId);
     const r = retrainAbilities(c, soldierId);

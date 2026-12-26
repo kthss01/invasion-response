@@ -1,6 +1,7 @@
 // 장면 재생기: 장면 그림 여러 장은 멈춰 있고, 가리키거나 초점이 간 한 장만 움직인다.
 // - 화면에 보이기 시작한 그림만 멈춘 그림(still)을 굽고, 한 프레임에 6ms 까지만 쓴다.
-// - 움직이는 것은 늘 하나다: 가리킨 그림이 먼저고, 없으면 autoplay 로 만든 그림이 움직인다.
+// - 움직이는 것은 보통 하나다: 가리킨 그림이 먼저고, 없으면 autoplay 로 만든 그림이 움직인다.
+// - 견주어 보는 그림 묶음(group)은 같은 시계로 함께 움직인다. 다른 그림을 가리켜도 묶음은 멈추지 않는다.
 // - 화면 밖이거나 문서에서 떨어지면 그리지 않는다. 움직임 줄이기(visualSettings)면 늘 멈춘 그림이다.
 // - 무기·탄 그림은 스프라이트 묶음이 있어야 나오므로, 준비될 때까지 기다렸다가 그린다.
 import './stage.css';
@@ -68,6 +69,11 @@ export interface SceneCanvasOpt {
   small?: boolean;
   /** 가리키지 않아도 움직인다. 한 화면에 큰 그림 하나에만 쓴다 (다른 그림을 가리키는 동안은 그쪽이 움직인다) */
   autoplay?: boolean;
+  /**
+   * 나란히 견주는 그림의 묶음 이름 (진급 화면의 두 능력). 같은 이름의 그림은 가리키지 않아도 같은 시계로 함께 움직인다.
+   * 묶음의 그림은 가리켜도 혼자 움직이지 않는다 (host 를 주어도 듣지 않는다)
+   */
+  group?: string;
 }
 
 interface Card {
@@ -79,8 +85,13 @@ interface Card {
   /** 화면에 보이는가 (아직 모르면 null) */
   seen: boolean | null;
   auto: boolean;
+  /** 함께 움직이는 묶음 (없으면 혼자) */
+  group: string | null;
   /** 문서에 붙은 적이 있다 */
   attached: boolean;
+  /** 움직이기 시작한 때 (performance.now). 묶음은 같은 값을 쓴다 */
+  startedAt: number;
+  lastFrame: number;
 }
 
 /** 아직 그리지 않은 장면의 자리: 빈 바닥에 물음표 */
@@ -100,10 +111,8 @@ const queue: Card[] = [];
 let autos: Card[] = [];
 let draining = false;
 let pointed: Card | null = null;
-let playing: Card | null = null;
+let playing: Card[] = [];
 let raf = 0;
-let startedAt = 0;
-let lastFrame = -1;
 let askedAt = -1;
 
 /** 스프라이트 묶음이 준비됐는가 (오래 기다렸으면 없는 채로 그린다) */
@@ -132,7 +141,7 @@ function drain(): void {
   const t0 = performance.now();
   while (queue.length > 0 && performance.now() - t0 < BUDGET_MS) {
     const c = queue.shift()!;
-    if (c.el.isConnected && c !== playing) still(c);
+    if (c.el.isConnected && !playing.includes(c)) still(c);
   }
   schedule();
 }
@@ -146,45 +155,60 @@ function schedule(): void {
 
 const usable = (c: Card): boolean => c.el.isConnected && c.seen !== false;
 
-/** 지금 움직여야 할 그림: 가리킨 것이 먼저, 없으면 보이는 autoplay 그림 */
-function wanted(): Card | null {
-  if (visualSettings().reduceMotion) return null;
-  if (pointed && usable(pointed)) return pointed;
+/** 지금 움직여야 할 그림: 가리킨 것이 먼저, 없으면 보이는 autoplay 그림. 그 그림이 묶음이면 묶음이 다 함께 움직이고, 가리킨 그림이 있어도 멈추지 않는다 */
+function wanted(): Card[] {
+  if (visualSettings().reduceMotion) return [];
   autos = autos.filter((c) => c.el.isConnected || !c.attached);
-  return autos.find(usable) ?? null;
+  const lead = autos.find(usable);
+  const group = lead?.group ? autos.filter((c) => c.group === lead.group && usable(c)) : [];
+  if (pointed && usable(pointed)) return group.includes(pointed) ? group : [pointed, ...group];
+  if (group.length > 0) return group;
+  return lead ? [lead] : [];
 }
 
 function sync(): void {
   const next = wanted();
-  if (next === playing) return;
+  if (next.length === playing.length && next.every((c, i) => c === playing[i])) return;
   const prev = playing;
   playing = next;
-  if (prev) {
-    prev.el.classList.remove('playing');
-    if (prev.el.isConnected && bankReady()) still(prev);
+  for (const c of prev) {
+    if (next.includes(c)) continue;
+    c.el.classList.remove('playing');
+    if (c.el.isConnected && bankReady()) still(c);
   }
-  if (!next) return;
-  next.el.classList.add('playing');
-  startedAt = performance.now();
-  lastFrame = -1;
-  if (!raf) raf = requestAnimationFrame(tick);
+  const now = performance.now();
+  for (const c of next) {
+    if (prev.includes(c)) continue;
+    c.el.classList.add('playing');
+    // 묶음에 나중에 든 그림은 먼저 움직이던 짝의 시계를 따른다
+    const mate = c.group ? prev.find((x) => x.group === c.group && next.includes(x)) : undefined;
+    c.startedAt = mate ? mate.startedAt : now;
+    c.lastFrame = -1;
+  }
+  if (next.length > 0 && !raf) raf = requestAnimationFrame(tick);
 }
 
 function tick(now: number): void {
   raf = 0;
-  const c = playing;
-  if (!c) return;
-  if (c.el.isConnected) c.attached = true;
-  else if (c.attached) {
+  if (playing.length === 0) return;
+  let gone = false;
+  for (const c of playing) {
+    if (c.el.isConnected) c.attached = true;
+    else if (c.attached) gone = true;
+  }
+  if (gone) {
     // 다시 그려져 문서에서 떨어졌다
-    if (pointed === c) pointed = null;
-    playing = null;
+    if (pointed && !pointed.el.isConnected) pointed = null;
+    playing = playing.filter((c) => c.el.isConnected || !c.attached);
     sync();
+    if (playing.length > 0 && !raf) raf = requestAnimationFrame(tick);
     return;
   }
-  const frame = Math.floor(((now - startedAt) / 1000) * FPS);
-  if (frame !== lastFrame && bankReady()) {
-    lastFrame = frame;
+  const ready = bankReady();
+  for (const c of playing) {
+    const frame = Math.floor(((now - c.startedAt) / 1000) * FPS);
+    if (frame === c.lastFrame || !ready) continue;
+    c.lastFrame = frame;
     const t = (frame / FPS) % c.art.loop;
     paint(c, t);
     // 되풀이의 이음매: 끝과 처음의 두세 장을 바닥색으로 덮어, 쓰러진 적이 다시 나타나는 곳이 튀지 않고 장면이 바뀌듯 넘어간다
@@ -231,7 +255,7 @@ export function sceneCanvas(id: string, host?: HTMLElement, opt: SceneCanvasOpt 
   el.setAttribute('aria-hidden', 'true');
   const found = findScene(id);
   if (!found) el.dataset.missing = '';
-  const c: Card = { el, art: found ?? { id, ...MISSING }, stage: new CanvasStage(el.getContext('2d')!), ready: false, seen: null, auto: opt.autoplay === true, attached: false };
+  const c: Card = { el, art: found ?? { id, ...MISSING }, stage: new CanvasStage(el.getContext('2d')!), ready: false, seen: null, auto: opt.autoplay === true || opt.group !== undefined, group: opt.group ?? null, attached: false, startedAt: 0, lastFrame: -1 };
   cards.set(el, c);
   if (c.auto) autos.push(c);
   if (watcher) watcher.observe(el);
@@ -239,6 +263,7 @@ export function sceneCanvas(id: string, host?: HTMLElement, opt: SceneCanvasOpt 
     queue.push(c);
     schedule();
   }
+  if (c.group) return el; // 묶음은 저절로 함께 움직인다
   const h = host ?? el;
   h.addEventListener('pointerenter', () => playScene(el));
   h.addEventListener('focusin', () => playScene(el));
@@ -260,5 +285,5 @@ export function stopScene(): void {
 }
 
 if (import.meta.env.DEV || import.meta.env.MODE === 'e2e') {
-  (globalThis as unknown as { __slScenes: unknown }).__slScenes = { stats: scenePlayerStats, playing: () => playing?.el.dataset.scene ?? null };
+  (globalThis as unknown as { __slScenes: unknown }).__slScenes = { stats: scenePlayerStats, playing: () => playing[0]?.el.dataset.scene ?? null, playingAll: () => playing.map((c) => c.el.dataset.scene ?? '') };
 }

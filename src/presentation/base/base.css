@@ -1724,6 +1724,18 @@
   border-left-color: #ff8a5c;
 }
 
+.class-card[data-class='infantry'] {
+  border-left-color: #c8d46a;
+}
+
+.class-card[data-class='rocketeer'] {
+  border-left-color: #ff8fb0;
+}
+
+.class-card[data-class='engineer'] {
+  border-left-color: #c79bff;
+}
+
 .class-card[data-class='heavy'] {
   border-left-color: #d9c36a;
 }

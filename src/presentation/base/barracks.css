@@ -82,23 +82,16 @@
   font-size: var(--fs-small);
 }
 
-/* ---------- 병과 카드 네 장 ---------- */
+/* ---------- 병과 카드 일곱 장 + 확인 칸: 네 칸 두 줄로 한 화면에 든다 ---------- */
 .barracks .class-cards {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--sp-2);
 }
 
-.class-col {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-
 .barracks .class-card {
-  gap: var(--sp-1);
+  gap: 3px;
   min-width: 0;
-  padding: 6px var(--sp-2) var(--sp-2);
+  padding: 6px var(--sp-2);
   border: 1px solid var(--edge-1);
   border-left-width: 3px;
   background: var(--surface-2);
@@ -126,87 +119,33 @@
   line-height: 1.3;
 }
 
-/* 이 대원이 그 병과가 된 모습(얼굴 + 전신)과 병과의 총 */
-.class-card-body {
+/* 일병 행동의 장면(가리키면 움직인다)과 이 대원이 그 병과가 된 모습 */
+.class-card-pics {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--sp-1);
-  min-height: 96px;
-  padding: 0 var(--sp-1);
-  background: var(--surface-0);
+  min-width: 0;
+  height: 90px;
+  overflow: hidden;
+  background: #1b1c25;
 }
 
-.class-card-who {
-  display: flex;
-  align-items: center;
+.class-card-pics .bk-scene {
+  flex: 0 1 160px;
   min-width: 0;
 }
 
-.barracks .class-card-who .portrait {
-  flex: none;
-  width: 64px;
-  height: 64px;
-}
-
-.barracks .class-card-who .sq-figure {
+.barracks .class-card-pics .sq-figure {
   flex: none;
   width: 120px;
   height: 96px;
-  margin: 0 -28px;
+  margin: 0 -24px;
   filter: none;
-}
-
-.class-card-gunpics {
-  display: grid;
-  flex: none;
-  gap: 2px;
-  justify-items: center;
-  padding-left: var(--sp-1);
-  border-left: 1px solid var(--edge-1);
-}
-
-.class-card-gunpics .art-pic {
-  width: 96px;
-  height: 56px;
-}
-
-.class-card-moreguns {
-  display: flex;
-  justify-content: center;
-  gap: 2px;
-}
-
-.class-card-moreguns .art-pic {
-  width: 48px;
-  height: 28px;
-  opacity: 0.8;
-}
-
-.barracks .class-card-trait {
-  color: var(--c-action);
-  font-size: var(--fs-label);
-}
-
-.barracks .class-card-guns {
-  color: var(--ink-2);
-  font-size: var(--fs-label);
-}
-
-.class-card-abilities {
-  display: grid;
-  grid-auto-columns: minmax(0, 1fr);
-  grid-auto-flow: column;
-  gap: 6px;
-  margin-top: auto;
 }
 
 .class-card-first {
   display: grid;
-  gap: 2px;
-  justify-items: center;
   min-width: 0;
-  text-align: center;
 }
 
 .barracks .class-card-ability {
@@ -219,72 +158,110 @@
   line-height: 1.3;
 }
 
-.barracks .class-preview-tree {
-  min-height: 28px;
-  padding: 1px var(--sp-2);
-  font-size: var(--fs-label);
-}
-
-/* 고른 병과: 두 갈래의 장면과 확인 */
-.barracks .class-confirm {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--sp-3);
-  align-items: center;
-  padding-top: var(--sp-2);
-  border-top: 1px solid var(--edge-1);
-}
-
-.class-lines {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--sp-2);
-}
-
-.class-line {
+.class-card-gunrow {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
   min-width: 0;
+}
+
+.class-card-gunrow .art-pic {
+  flex: none;
+  width: 72px;
+  height: 42px;
+}
+
+.barracks .class-card-guns {
+  min-width: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+.barracks .class-card-trait {
+  color: var(--c-action);
+  font-size: var(--fs-label);
+  line-height: 1.3;
+}
+
+/* 마지막 칸: 고른 병과의 두 갈래, 스킬 트리 미리보기, 확인 */
+.barracks .class-confirm {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: 6px var(--sp-2);
+  border-left: 3px solid var(--c-action);
+  background: var(--surface-0);
+  font-size: var(--fs-small);
+}
+
+.barracks .class-confirm.is-idle {
+  justify-content: center;
+  border-left-color: var(--edge-1);
+}
+
+.class-confirm-note {
+  margin: 0;
+  color: var(--ink-3);
+  line-height: 1.45;
+}
+
+.class-confirm-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-strong);
+}
+
+.class-lines {
+  display: grid;
+  gap: 6px;
+}
+
+.class-line {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
   margin: 0;
   padding-left: var(--sp-2);
   border-left: 3px solid var(--c-ally);
+  color: var(--ink-2);
+  line-height: 1.35;
 }
 
 .class-line.line-1 {
   border-left-color: var(--c-tech);
 }
 
-.class-line .bk-scene {
-  width: 160px;
-}
-
-.class-line figcaption {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-  color: var(--ink-2);
-  font-size: var(--fs-small);
-  line-height: 1.35;
-}
-
-.class-line figcaption b {
+.class-line b {
   color: var(--ink-1);
-  font-size: var(--fs-body);
+}
+
+.barracks .class-preview-tree {
+  align-self: start;
+  min-height: 30px;
+  padding: 2px var(--sp-3);
+  font-size: var(--fs-small);
 }
 
 .class-confirm-act {
   display: grid;
-  grid-template-columns: auto auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--sp-2);
-  justify-content: end;
-  max-width: 330px;
+  margin-top: auto;
 }
 
-.class-confirm-act > span {
+.class-confirm-act .ui-btn {
+  white-space: nowrap;
+}
+
+.barracks .class-confirm-act > span {
   grid-column: 1 / -1;
+  margin: 0;
   font-size: var(--fs-small);
-  text-align: right;
 }
 
 /* ---------- 진급: 두 능력을 큰 장면으로 ---------- */
@@ -724,19 +701,57 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .barracks .class-card-who .portrait {
+  .barracks .class-card-pics .sq-figure {
     display: none;
+  }
+
+  .class-card-pics {
+    justify-content: center;
   }
 
   .promo-choice .bk-scene.big {
     width: 160px;
   }
 
-  .barracks .class-confirm {
-    grid-template-columns: minmax(0, 1fr);
+}
+
+/* 휴대폰 폭: 병과 한 줄에 하나, 왼쪽에 장면 오른쪽에 글. 일곱 줄이 한 화면에 든다 */
+@media (max-width: 700px) {
+  .barracks .class-choice {
+    max-width: calc(100vw - var(--sp-5));
+    padding: var(--sp-2);
   }
 
-  .class-confirm-act {
-    max-width: none;
+  .barracks .class-cards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .barracks .class-card {
+    display: grid;
+    grid-template-columns: 160px minmax(0, 1fr);
+    grid-auto-rows: min-content;
+    align-content: center;
+    gap: 2px var(--sp-2);
+    padding: 0 var(--sp-2) 0 0;
+  }
+
+  .class-card-pics {
+    grid-row: 1 / span 4;
+  }
+
+  .barracks .class-card-head {
+    padding-top: 4px;
+    font-size: var(--fs-body);
+  }
+
+  .class-card-role {
+    font-size: var(--fs-label);
+  }
+
+  .class-card-when,
+  .class-card-gunrow .art-pic,
+  .barracks .class-card-trait {
+    display: none;
   }
 }

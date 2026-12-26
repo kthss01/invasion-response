@@ -79,7 +79,7 @@ const ROWS: Readonly<Record<string, (x: FxContext) => StatChange[]>> = {
   infantry_thermobaric: () => [row('유탄 반경', String(A.grenade.radius), String(Math.round(A.grenade.radius * A.thermobaric.radiusMul))), gain('터진 자리의 불길', sec(FX.firestorm.sec))],
   // ─── 로켓병 ───
   heavy_rocket_launcher: (x) => [gain('로켓 피해', hurt(x, ROCKET.damage)), gain('로켓 폭발 반경', ROCKET.radius)],
-  heavy_extra_rocket: () => [row('한 번에 쏘는 로켓', '1발', '2발')],
+  // heavy_extra_rocket: 수치 보정(rockets)이라 model.ts statChanges 가 적는다
   rocketeer_guided: (x) => [gain('쫓아가는 미사일', `${sec(trigger('rocketeer_guided').every)}마다`), gain('미사일 피해', hurt(x, A.guided.damage))],
   heavy_corrode: () => [times(`로켓에 맞은 적이 ${sec(FX.corrode.sec)} 동안 받는 피해`, FX.corrode.damageMul)],
   rocketeer_swarm: (x) => [gain('흩어지는 작은 로켓', `${A.swarm.shots}발`), gain('한 발의 피해', hurt(x, A.swarm.damage))],
