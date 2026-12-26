@@ -54,10 +54,11 @@ function evacLine(state: RunState, o: RescueObjectiveState, ship: string | null)
   if (phase === 'landed' || phase === 'departing' || phase === 'gone') {
     return { text: `${CIVILIAN_NAME} 탑승 ${o.boarded.length} / ${d.civilians} — ${ship}`, progress: o.boarded.length / d.civilians };
   }
-  if (ship) return { text: `${CIVILIAN_NAME} ${o.following}명 호위 — ${ship}`, progress: o.following / d.civilians };
+  const left = alive < d.civilians ? ` (남은 ${CIVILIAN_NAME} ${alive})` : '';
+  if (ship) return { text: `${CIVILIAN_NAME} ${o.following}명 호위${left} — ${ship}`, progress: o.following / d.civilians };
   const freeing = o.civilians.find((c) => c.state === 'waiting' && c.freeTicks > 0);
   const tail = evacReady(o) ? `남은 신호 ${waiting} · X로 지금 떠날 수 있다` : freeing ? '곁에 머물러 꺼내는 중' : `성공까지 ${d.required - o.following}명 더`;
-  return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.civilians} — ${tail}`, progress: o.following / d.civilians };
+  return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.civilians}${left} — ${tail}`, progress: o.following / d.civilians };
 }
 
 /** 탈출 요청이 지금 무엇을 뜻하는지. 구조 작전에서 필요 인원이 모였으면 철수가 아니라 그 인원만 태우고 떠나기다 */

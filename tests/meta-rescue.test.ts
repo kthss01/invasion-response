@@ -54,6 +54,19 @@ function rescued(seed: number, boarded: number[], outcome: MissionReport['outcom
 }
 
 describe('구조 결과 → 영입 후보', () => {
+  it('시민을 셋 이상 잃으면 그 지역 공포가 1 오르고, 그보다 적으면 그대로다 (결정 116)', () => {
+    const change = (lost: number): number => {
+      const { c, offer } = withRescue();
+      const go = ok(chooseMission(c, offer.id, c.roster.slice(0, 4).map((s) => s.id)));
+      const r = report(go.launch.squad, offer, [], 'aborted');
+      r.rescue!.lost = lost;
+      const panic = (x: CampaignState): number => x.strategy.regions.find((g) => g.id === offer.regionId)!.panic;
+      return panic(ok(applyMissionReport(go.campaign, r)).campaign) - panic(go.campaign);
+    };
+    expect(change(2)).toBe(0);
+    expect(change(3)).toBe(1);
+  });
+
   it('수송기에 탄 사람만 후보가 되고, 같은 시드는 같은 사람을 만든다', () => {
     const a = rescued(3, [2, 0]);
     expect(a.campaign.rescue.candidates).toHaveLength(2);
