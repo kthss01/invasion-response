@@ -272,7 +272,6 @@ export class CombatFx {
     setCrowd(state.shift ? crowdLevel(state.enemies.length) : 0); // 뱀서 전환: 적이 많을수록 자잘한 효과를 줄인다
     this.weapon.track(state);
     this.boss.track(state);
-    this.status.track(state);
     this.classes.track(state);
     setActiveClassFx(this.classes);
     this.kit.drawGround(ctx);

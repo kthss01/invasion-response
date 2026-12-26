@@ -40,58 +40,15 @@ describe('분대장 지휘 보너스', () => {
 });
 
 describe('장전 능력·장비', () => {
-  it('탄약 분배는 반경 안 다른 대원 장전 −30% (빠른 손은 결정 54로 행동형 능력이 되었다)', () => {
-    const reloadOf = (abilities: string[], partner: 'none' | 'near' | 'far') => {
-      const squad = [soldier({ id: 'a', classId: 'sniper', abilities })];
-      if (partner !== 'none') squad.push(soldier({ id: 'b', classId: 'support', abilities: ['support_ammo_share'] }));
-      const s = squadRun(quietBalance(noFire), squad);
-      if (partner === 'far') s.squad[1].x += 1000;
-      s.squad[0].ammo = 0;
-      s.squad[0].fireTimer = 0;
-      s.squad[0].burstLeft = 0;
-      // noFire 는 피해만 0으로 두므로 빈 탄창이면 그대로 장전한다
-      step(s);
-      return s.squad[0].reloadTime;
-    };
-    const base = reloadOf([], 'none');
-    expect(base).toBeCloseTo(BALANCE.squadWeapons.sniperRifle.reloadTime, 6);
-    expect(reloadOf([], 'near')).toBeCloseTo(base * 0.7, 6);
-    expect(reloadOf([], 'far')).toBeCloseTo(base, 6);
-  });
-
-  it('확장 탄창 +50%, 탄띠 급탄은 기관총 탄창 +20%', () => {
+  it('확장 탄창 +50%. 탄띠 급탄은 탄창을 늘리지 않는다 (19 문서 2.3: 두 번에 한 번 장전을 건너뛴다)', () => {
     const s = squadRun(quietBalance(noFire), [
       soldier({ id: 'a', items: ['extended_mag'] }),
       soldier({ id: 'b', classId: 'heavy', abilities: ['heavy_ammo_belt'], loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } }), // 경기관총(결정 43 이후 중화기 기본은 중기관총)
     ]);
     expect(s.squad[0].magazine).toBe(90);
-    const belt = Math.round(BALANCE.squadWeapons.mg.magazine * 1.2); // 경기관총 탄 120 (결정 97) × 1.2
+    const belt = BALANCE.squadWeapons.mg.magazine; // 경기관총 탄 120 (결정 97)
     expect(s.squad[1].magazine).toBe(belt);
     expect(s.squad[1].ammo).toBe(belt);
-  });
-
-  it('전력 질주 (07 개정 2): 개인 기동력은 그대로, 돌입 쿨다운 12 → 8초', () => {
-    const s = squadRun(quietBalance(noFire), [
-      soldier({ id: 'a', classId: 'assault', abilities: ['assault_close_quarters', 'assault_dash'], mobility: 200 }),
-      soldier({ id: 'b', classId: 'assault', abilities: ['assault_close_quarters'], mobility: 200 }),
-    ]);
-    expect(s.squad[0].mobility).toBe(200);
-    const cq = (i: number) => s.squad[i].abilityStates.find((a) => a.id === 'assault_close_quarters')!;
-    expect(cq(0).cooldownMax).toBe(BALANCE.abilityFx.dash.closeQuartersCooldown);
-    expect(cq(1).cooldownMax).toBe(12);
-  });
-
-  it('돌파 사격은 반경 150 안 적에게만 피해 +20%', () => {
-    const hpLoss = (dist: number, abilities: string[]) => {
-      // 밀어내기(결정 54)는 따로 검사하고 여기서는 피해 배율만 본다
-      const s = squadRun(quietBalance((b) => ((b.enemies.brute.speed = 0), (b.abilityFx.breachPush.push = 0))), [soldier({ classId: 'assault', abilities })]);
-      const e = addEnemy(s, 'brute', s.squad[0].x + dist, s.squad[0].y);
-      e.hp = e.maxHp = 1e6;
-      run(s, 0.3);
-      return 1e6 - e.hp;
-    };
-    expect(hpLoss(100, ['assault_breach_fire'])).toBeGreaterThan(hpLoss(100, []) * 1.1);
-    expect(hpLoss(200, ['assault_breach_fire'])).toBe(hpLoss(200, []));
   });
 });
 

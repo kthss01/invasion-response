@@ -604,7 +604,7 @@ function drawAmmoWarning(ctx: CanvasRenderingContext2D, s: SoldierDrawState, tim
 
 /**
  * 강화 표시 (12.10 "발밑에 작은 표시"): HP 막대 오른쪽에 강화마다 작은 픽셀 기호를 나란히.
- * 야전 지휘 = 초록 십자, 전투 자극제 = 주황 위 화살표, 사기 진작 = 금색 갈매기
+ * 방호 자극제 = 주황 위 화살표
  */
 function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs: readonly BuffKind[], right: number): void {
   const y = snap(s.y + barDrop(s)) + PX;
@@ -613,18 +613,9 @@ function drawBuffPips(ctx: CanvasRenderingContext2D, s: SoldierDrawState, buffs:
     ctx.fillStyle = '#000000';
     ctx.fillRect(x - PX * 2, y - PX * 2, PX * 4, PX * 4);
     ctx.fillStyle = BUFF_INFO[b].color;
-    if (b === 'command') {
-      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX * 3, PX);
-      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
-    } else if (b === 'stim') {
-      ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
-      ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX, PX);
-      ctx.fillRect(x + PX / 2, y - PX / 2, PX, PX);
-    } else {
-      ctx.fillRect(x - PX - PX / 2, y + PX / 2, PX, PX);
-      ctx.fillRect(x - PX / 2, y - PX / 2, PX, PX);
-      ctx.fillRect(x + PX / 2, y + PX / 2, PX, PX);
-    }
+    ctx.fillRect(x - PX / 2, y - PX - PX / 2, PX, PX * 3);
+    ctx.fillRect(x - PX - PX / 2, y - PX / 2, PX, PX);
+    ctx.fillRect(x + PX / 2, y - PX / 2, PX, PX);
   });
 }
 

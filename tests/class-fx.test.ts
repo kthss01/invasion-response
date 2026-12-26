@@ -22,7 +22,7 @@ describe('병과 능력이 보이는 모습', () => {
     }
     // 늘 도는 것은 이름표를 받지 않는다
     for (const id of ['assault_close_quarters', 'heavy_rocket_launcher', 'heavy_suppress', 'support_medic_kit', 'support_combat_stim', 'sniper_mark']) expect(CLASS_SHOW[id].rank).toBeLessThan(2);
-    for (const id of ['heavy_barrage', 'assault_hold_on', 'support_lifeline', 'sniper_marksman', 'support_morale', 'heavy_firestorm']) expect(CLASS_SHOW[id].rank).toBe(2);
+    for (const id of ['heavy_barrage', 'assault_hold_on', 'support_lifeline', 'sniper_marksman', 'heavy_firestorm']) expect(CLASS_SHOW[id].rank).toBe(2);
   });
 
   it('총 쏘는 모습은 켠 능력을 따른다', () => {
@@ -34,12 +34,9 @@ describe('병과 능력이 보이는 모습', () => {
     expect(shotStyle({ abilities: ['heavy_suppress'], abilityStates: [st('heavy_suppress', 1)] }).sweep).toBe(true);
   });
 
-  it('몸 둘레의 열기는 선봉이 가득 찼거나 광란 돌격으로 돌입이 이어질 때만 오른다', () => {
-    expect(hot({ abilityStates: [st('assault_spearhead', 2, 9)], fx: {} as never }, 10)).toBe(false);
-    expect(hot({ abilityStates: [st('assault_spearhead', 2, 10)], fx: {} as never }, 10)).toBe(true);
-    expect(hot({ abilityStates: [st('assault_spearhead', 0, 10)], fx: {} as never }, 10)).toBe(false);
-    expect(hot({ abilityStates: [st('assault_close_quarters', 1)], fx: { frenzyExtra: 0 } as never }, 10)).toBe(false);
-    expect(hot({ abilityStates: [st('assault_close_quarters', 1)], fx: { frenzyExtra: 0.5 } as never }, 10)).toBe(true);
+  it('몸 둘레의 열기는 광란 사격 중에만 오른다', () => {
+    expect(hot({ abilityStates: [st('assault_frenzy', 0)] })).toBe(false);
+    expect(hot({ abilityStates: [st('assault_frenzy', 1)] })).toBe(true);
   });
 });
 

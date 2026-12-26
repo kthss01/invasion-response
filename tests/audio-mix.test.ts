@@ -351,15 +351,15 @@ function musicCtx(osc: { n: number }) {
 }
 
 describe('결정 54 병과 능력 소리', () => {
-  const NEW = ['assault_counter', 'assault_quick_recover', 'assault_hit_and_run', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
+  const NEW = ['assault_counter', 'assault_frenzy', 'assault_grit', 'heavy_spin_up', 'sniper_execute'];
 
-  it('새 능력은 모두 전용 소리가 있고, 자주 오는 투지·치고 빠지기는 간격 제한이 길다', () => {
+  it('새 능력은 모두 전용 소리가 있고, 자주 오는 투지는 간격 제한이 길다', () => {
     for (const id of NEW) {
       const s = abilitySound(id);
       expect(s, id).not.toBeNull();
       expect(s, id).not.toBe('ability_generic');
     }
-    for (const id of ['assault_grit', 'assault_hit_and_run']) {
+    for (const id of ['assault_grit']) {
       const def = SOUNDS[abilitySound(id)!] as SoundDef;
       expect(def.policy.minInterval, id).toBeGreaterThanOrEqual(0.8);
       expect(def.policy.maxVoices, id).toBe(1);

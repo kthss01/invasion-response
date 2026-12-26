@@ -4,14 +4,12 @@ import { BALANCE, type Balance } from '../src/content/balance';
 import { CHAPTERS } from '../src/content/chapters';
 import { abilitiesForLines, COMBAT_CLASSES, type CombatClassId } from '../src/content/classes';
 import { LINE_MASTERY, lineMastery, MASTERY_FX } from '../src/content/lineMastery';
-import { InteriorBuilder } from '../src/interior/layout';
-import { abilityState, fieldCommandRadius, healInterval, healRadius, rocketInterval, sweepAngle, updateAbilities, type ClassFxEvent, type ClassFxKind } from '../src/simulation/abilities';
+import { abilityState, healInterval, healRadius, rocketInterval, sweepAngle, type ClassFxEvent, type ClassFxKind } from '../src/simulation/abilities';
 import { spawnChapterBoss } from '../src/simulation/chapterThreats';
-import { CoverField } from '../src/simulation/cover';
 import { storyLaunch } from '../src/simulation/launch';
 import { chooseUpgrade } from '../src/simulation/progression';
 import { setMoveInput, step } from '../src/simulation/simulation';
-import { computeMods, damageSoldier, squadSpeed } from '../src/simulation/squad';
+import { computeMods, damageSoldier } from '../src/simulation/squad';
 import { createRunState, type RunState, type Soldier } from '../src/simulation/state';
 import type { DeployedSoldier, RankIndex, RunLaunch } from '../src/squad/contract';
 import { addEnemy, DT, noFire, quietBalance, run, soldier } from './helpers';
@@ -36,124 +34,6 @@ function start(squad: DeployedSoldier[], opts: { cells?: boolean; b?: Balance } 
 
 const shown = (s: RunState, kind: ClassFxKind): ClassFxEvent[] => s.events.filter((e): e is ClassFxEvent => e.type === 'classFx' && e.kind === kind);
 const triggered = (s: RunState, id: string): number => s.events.filter((e) => e.type === 'abilityTriggered' && e.abilityId === id).length;
-
-describe('돌입', () => {
-  const abilities = ['assault_close_quarters'];
-  const assault = (more: string[] = []): DeployedSoldier => soldier({ classId: 'assault', rank: 7, abilities: [...abilities, ...more] });
-  /** 오른쪽 dist 에 적 셋 */
-  const threeAt = (s: RunState, dist: number): void => {
-    for (const dy of [0, 30, -30]) addEnemy(s, 'chaser', s.squad[0].x + dist, s.squad[0].y + dy).hp = 1e6;
-  };
-
-  it('가장 가까운 적 쪽으로 70 뛰쳐나갔다가 4초 뒤 0.4초에 걸쳐 제자리로 돌아온다', () => {
-    const s = start([assault()]);
-    const m = s.squad[0];
-    const home = m.x;
-    threeAt(s, 140);
-    run(s, 0.6);
-    expect(m.x - home).toBeCloseTo(FX.closeQuarters.dist, 3);
-    expect(m.y).toBeCloseTo(s.player.y, 3);
-    expect(shown(s, 'lunge')).toMatchObject([{ index: 0, tx: home + FX.closeQuarters.dist, sec: 4 }]);
-    run(s, 3.6); // 돌입이 끝나 돌아오는 중
-    expect(shown(s, 'lungeEnd')).toMatchObject([{ index: 0, sec: FX.closeQuarters.returnSec }]);
-    expect(m.x - home).toBeGreaterThan(5);
-    expect(m.x - home).toBeLessThan(FX.closeQuarters.dist - 5);
-    run(s, FX.closeQuarters.returnSec);
-    expect(m.x).toBeCloseTo(home, 3);
-    expect(m.lunge).toBeUndefined();
-  });
-
-  it('적의 코앞에서 멈춘다: 몸으로 치지 않는다', () => {
-    const s = start([assault()]);
-    const m = s.squad[0];
-    threeAt(s, 80);
-    run(s, 0.6);
-    const near = Math.min(...s.enemies.map((e) => Math.hypot(e.x - m.x, e.y - m.y) - e.radius - m.radius));
-    expect(near).toBeCloseTo(FX.closeQuarters.gap, 3);
-    expect(s.enemies.every((e) => e.hp === 1e6)).toBe(true);
-  });
-
-  it('적이 둘이면 나가지 않고, 이미 붙어 있으면 제자리에서 쏜다', () => {
-    const two = start([assault()]);
-    addEnemy(two, 'chaser', two.squad[0].x + 100, two.squad[0].y).hp = 1e6;
-    addEnemy(two, 'chaser', two.squad[0].x + 100, two.squad[0].y + 30).hp = 1e6;
-    run(two, 0.5);
-    expect(two.squad[0].lunge).toBeUndefined();
-    const close = start([assault()], { b: calm((b) => (b.enemies.chaser.contactDamage = 0)) });
-    threeAt(close, 20);
-    run(close, 0.3);
-    expect(close.squad[0].lunge?.dist).toBe(0);
-    expect(abilityState(close.squad[0], 'assault_close_quarters')!.activeLeft).toBeGreaterThan(3);
-  });
-
-  it('전력 질주면 100까지 나가고 8초마다 쓴다', () => {
-    const s = start([assault(['assault_dash'])]);
-    const m = s.squad[0];
-    const home = m.x;
-    threeAt(s, 149);
-    run(s, 0.6);
-    expect(m.x - home).toBeCloseTo(FX.dash.dist, 3);
-    expect(abilityState(m, 'assault_close_quarters')!.cooldownMax).toBe(FX.dash.closeQuartersCooldown);
-  });
-
-  it('엄폐물을 뚫지 않고 그 앞에서 멈춘다', () => {
-    const s = start([assault()]);
-    const m = s.squad[0];
-    const wall = { kind: 'barrier', x: m.x + 50, y: m.y, w: 10, h: 80, angle: 0 } as never;
-    s.cover = new CoverField({ obstacles: () => [wall] });
-    threeAt(s, 140);
-    run(s, 0.6);
-    expect(m.lunge!.dist).toBeGreaterThan(0);
-    expect(m.x + m.radius).toBeLessThanOrEqual(m.x - m.lunge!.dist + 45 + 1e-6);
-  });
-
-  it('동료를 업거나 쓰러지거나 수송기가 내리면 바로 끝나고, 업은 동안에는 나가지 않는다', () => {
-    const lunging = (): RunState => {
-      const s = start([assault(), soldier({ id: 'b' })]);
-      threeAt(s, 140);
-      run(s, 0.3);
-      expect(s.squad[0].lunge).toBeDefined();
-      return s;
-    };
-    const carry = lunging();
-    carry.squad[1].x = carry.squad[0].x;
-    carry.squad[1].y = carry.squad[0].y;
-    damageSoldier(carry, carry.squad[1], 1e9);
-    run(carry, 0.1);
-    expect(carry.squad[0].carrying).toBe(1);
-    expect(carry.squad[0].lunge).toBeUndefined();
-    abilityState(carry.squad[0], 'assault_close_quarters')!.cooldownLeft = 0;
-    run(carry, 0.3);
-    expect(carry.squad[0].lunge).toBeUndefined();
-    expect(abilityState(carry.squad[0], 'assault_close_quarters')!.cooldownLeft).toBe(0);
-    const down = lunging();
-    damageSoldier(down, down.squad[0], 1e9);
-    step(down);
-    expect(down.squad[0].lunge).toBeUndefined();
-    const boarding = lunging();
-    boarding.dropship = { phase: 'landed' } as never;
-    updateAbilities(boarding, DT);
-    expect(boarding.squad[0].lunge).toBeUndefined();
-    for (const s of [carry, down, boarding]) expect(shown(s, 'lungeEnd')).toHaveLength(0);
-  });
-
-  it('벽 너머의 적에게는 뛰쳐나가지 않는다', () => {
-    const b = new InteriorBuilder(25, 13);
-    b.room('left', 2, 2, 10, 9);
-    b.room('right', 13, 2, 10, 9);
-    b.door({ id: 'mid', cx: 12, cy: 4, w: 1, h: 5, open: false });
-    b.spawn('far', 21, 9);
-    const launch = { ...storyLaunch(CHAPTERS[0], 1, [assault()]), interior: b.build('base', 11, 3, { cx: 3, cy: 3 }) };
-    const s = createRunState(1, calm(), launch);
-    const m = s.squad[0];
-    const home = m.x;
-    threeAt(s, 100);
-    run(s, 0.6);
-    expect(triggered(s, 'assault_close_quarters')).toBe(1);
-    expect(m.lunge?.dist).toBe(0);
-    expect(m.x).toBeCloseTo(home, 3);
-  });
-});
 
 describe('산탄 두 갈래', () => {
   /** 앞쪽에 적을 부채꼴로 두 줄 세우고 산탄 한 번을 쏜 뒤, 앞줄과 뒷줄에서 맞은 적 수 */
@@ -280,7 +160,7 @@ describe('버티기', () => {
 });
 
 describe('예비 로켓', () => {
-  const heavy = (): DeployedSoldier => soldier({ classId: 'heavy', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_extra_rocket'] });
+  const heavy = (): DeployedSoldier => soldier({ classId: 'rocketeer', rank: 7, abilities: ['heavy_rocket_launcher', 'heavy_extra_rocket'] });
   /** (dx, dy) 둘레에 적 n 마리 */
   const cluster = (s: RunState, dx: number, dy: number, n: number): void => {
     for (let i = 0; i < n; i++) addEnemy(s, 'chaser', s.squad[0].x + dx + (i % 3) * 26, s.squad[0].y + dy + Math.floor(i / 3) * 26).hp = 1e6;
@@ -554,56 +434,7 @@ const medicSquad = (abilities: string[], more = 3): RunState =>
     b: calm((b) => (b.hpCells.guardByCells = [0, 0, 0])),
   });
 
-/** 대원 i 를 한 번 때린다 (무적은 무시한다) */
-function hit(s: RunState, i: number): void {
-  s.squad[i].invuln = 0;
-  damageSoldier(s, s.squad[i], 10);
-}
 const shields = (s: RunState): number[] => s.squad.map((m) => m.cells!.shield);
-
-describe('사기 진작 (체력 칸 규칙)', () => {
-  it('1칸만 남으면 분대 피해가 오르고 그 대원만 보호막을 받는다. 20초 쉰다', () => {
-    const s = medicSquad(['support_morale']);
-    hit(s, 1);
-    expect(shown(s, 'morale')).toHaveLength(0); // 2칸
-    hit(s, 1);
-    expect(s.squad[1].hp).toBe(1);
-    expect(shields(s)).toEqual([0, 1, 0, 0]);
-    expect(s.squadFx.moraleLeft).toBe(FX.morale.sec);
-    const [fx] = shown(s, 'morale');
-    expect(fx).toMatchObject({ index: 0, ally: 1, sec: FX.morale.sec });
-    for (const m of s.squad) expect(Math.hypot(m.x - fx.tx, m.y - fx.ty)).toBeLessThan(fx.radius);
-
-    run(s, FX.morale.lastCellRest - 0.1);
-    for (const i of [2, 2]) hit(s, i);
-    expect(s.squad[2].hp).toBe(1);
-    expect(shown(s, 'morale')).toHaveLength(1); // 아직 쉰다
-    run(s, 0.2);
-    for (const i of [3, 3]) hit(s, i);
-    expect(shown(s, 'morale')).toHaveLength(2);
-    expect(shields(s)).toEqual([0, 1, 0, 1]);
-  });
-
-  it('쓰러지면 쉬는 중에도 나가고, 보호막이 없는 모두에게 준다. 막은 공격과 쓰러진 의무병은 부르지 않는다', () => {
-    const s = medicSquad(['support_morale']);
-    hit(s, 1);
-    hit(s, 1);
-    hit(s, 1); // 보호막이 막는다
-    expect(shown(s, 'morale')).toHaveLength(1);
-    hit(s, 1);
-    expect(s.squad[1].state).toBe('downed');
-    expect(shown(s, 'morale')).toHaveLength(2);
-    expect(shown(s, 'morale')[1].ally).toBeUndefined();
-    expect(shields(s)).toEqual([1, 0, 1, 1]);
-
-    const t = medicSquad(['support_morale']);
-    t.squad[0].state = 'downed';
-    hit(t, 1);
-    hit(t, 1);
-    expect(t.squad[1].hp).toBe(1);
-    expect(shown(t, 'morale')).toHaveLength(0);
-  });
-});
 
 describe('이중 방호 (체력 칸 규칙)', () => {
   /** 다친 대원 하나를 의무 장비로 치료할 때까지 돌린다 */
@@ -676,22 +507,24 @@ describe('갈래 전문화', () => {
     }
     expect(lineMastery('rookie', picks('assault', 0, 5))).toBeNull();
     expect(lineMastery('assault', picks('heavy', 0, 5))).toBeNull();
-    expect(lineMastery('assault', ['assault_breach_fire', 'assault_grit'])).toMatchObject({ line: 0, count: 1, stage: 0 }); // 같으면 앞 갈래
-    expect(new Set(COMBAT_CLASSES.flatMap((c) => LINE_MASTERY[c].map((d) => d.title))).size).toBe(8);
+    expect(lineMastery('assault', ['assault_slug', 'assault_grit'])).toMatchObject({ line: 0, count: 1, stage: 0 }); // 같으면 앞 갈래
+    expect(new Set(COMBAT_CLASSES.flatMap((c) => LINE_MASTERY[c].map((d) => d.title))).size).toBe(14);
   });
 
   it('고르기 전에, 고르면 몇 단계가 되는지 미리 볼 수 있다', () => {
     const have = picks('sniper', 1, 5, 4); // 상병~소위 세 개
     expect(lineMastery('sniper', have)).toMatchObject({ line: 1, count: 3, stage: 0 });
-    expect(lineMastery('sniper', [...have, 'sniper_mark'])).toMatchObject({ line: 1, count: 4, stage: 1, def: { title: '엄호 전문' } });
+    expect(lineMastery('sniper', [...have, 'sniper_twin_shot'])).toMatchObject({ line: 1, count: 4, stage: 1, def: LINE_MASTERY.sniper[1] });
     expect(lineMastery('sniper', [...have, 'sniper_execute'])).toMatchObject({ line: 1, count: 3, stage: 0 });
   });
 
   it.each([
     ['assault', 0, 'closeDamageMul', 1, MASTERY_FX.breach.closeDamageMul],
-    ['heavy', 0, 'rocketRadiusMul', 1, MASTERY_FX.rocket.radiusMul],
-    ['heavy', 1, 'spreadMul', 1, MASTERY_FX.gunner.spreadMul],
-    ['heavy', 1, 'magazineMul', 2, MASTERY_FX.gunner.magazineMul],
+    ['infantry', 0, 'spreadMul', 1, MASTERY_FX.rifleman.spreadMul],
+    ['rocketeer', 0, 'rocketRadiusMul', 1, MASTERY_FX.rocket.radiusMul],
+    ['rocketeer', 1, 'eliteDamageMul', 1, MASTERY_FX.hunter.eliteDamageMul],
+    ['heavy', 0, 'spreadMul', 1, MASTERY_FX.gunner.spreadMul],
+    ['heavy', 0, 'magazineMul', 2, MASTERY_FX.gunner.magazineMul],
     ['sniper', 0, 'eliteDamageMul', 1, MASTERY_FX.marksman.eliteDamageMul],
     ['sniper', 1, 'rangeMul', 1, MASTERY_FX.overwatch.rangeMul],
   ] as const)('%s 갈래 %i: %s 는 %i단계부터 능력 수치에 곱해진다', (classId, line, key, stage, mul) => {
@@ -703,13 +536,16 @@ describe('갈래 전문화', () => {
     const close = (got: (number | undefined)[], want: (number | undefined)[]): void =>
       got.forEach((v, i) => (want[i] === undefined ? expect(v).toBeUndefined() : expect(v).toBeCloseTo(want[i], 9)));
     const cd = (id: string) => (_s: RunState, m: Soldier): number | undefined => abilityState(m, id)?.cooldownMax;
-    close(steps('heavy', 0, rocketInterval), [6, 6, 6 * MASTERY_FX.rocket.cooldownMul]);
+    close(steps('rocketeer', 0, rocketInterval), [6, 6, 6 * MASTERY_FX.rocket.cooldownMul]);
     close(steps('sniper', 0, cd('sniper_marksman')), [8, 8, 7]);
-    close(steps('sniper', 1, cd('sniper_close_guard')), [undefined, undefined, 3]);
-    const heal = BALANCE.hpCells.medic.interval * BALANCE.abilities.support_quick_care.healIntervalMul!;
+    close(steps('sniper', 1, cd('sniper_close_guard')), [4, 4, 3]);
+    const heal = BALANCE.hpCells.medic.interval;
     close(steps('support', 0, healInterval), [heal, heal, heal - MASTERY_FX.rescue.cooldownSec]);
     close(steps('support', 0, healRadius), [220, 242, 242]);
-    close(steps('support', 1, fieldCommandRadius), [200, 230, 230]);
+    close(steps('support', 1, cd('support_drone_dive')), [7, 7, 7 - MASTERY_FX.pilot.cooldownSec]);
+    close(steps('infantry', 1, cd('infantry_grenade')), [8, 8, 8 - MASTERY_FX.grenadier.cooldownSec]);
+    close(steps('engineer', 1, cd('engineer_claymore')), [9, 9, 9 - MASTERY_FX.sapper.cooldownSec]);
+    close(steps('heavy', 1, (_s, m) => m.mods.damageReduction), [0, 0.05, 0.05]);
     close(steps('assault', 1, (_s, m) => m.mods.damageReduction), [0, 0.05, 0.05]);
   });
 
@@ -725,45 +561,30 @@ describe('갈래 전문화', () => {
     }
   });
 
-  it('돌파 전문 2단계는 돌입이 끝날 때 둘레의 적을 밀어내고 피해를 준다', () => {
+  it('돌파 전문 2단계는 근접 제압이 끝날 때 둘레의 적을 밀어내고 피해를 준다', () => {
     for (const n of [4, 5]) {
-      const s = start([soldier({ classId: 'assault', rank: 6, abilities: picks('assault', 0, n) })], { cells: true, b: calm((b) => (b.abilityFx.breachPush.push = 0)) });
-      const m = s.squad[0];
-      for (const dy of [0, 30, -30]) addEnemy(s, 'chaser', m.x + 140, m.y + dy).hp = 1e6;
-      run(s, 3.9); // 돌입이 끝나기 직전
-      expect(m.lunge!.dist).toBeGreaterThan(0);
-      expect(shown(s, 'burst')).toHaveLength(0);
-      const at = { x: m.x, y: m.y };
-      const close = addEnemy(s, 'chaser', at.x, at.y - 60);
-      close.hp = close.maxHp = 1000;
-      run(s, 0.3);
+      const { s, m } = master('assault', 0, n);
+      for (const dy of [0, 30, -30]) addEnemy(s, 'chaser', m.x + 80, m.y + dy).hp = 1e6;
+      const behind = addEnemy(s, 'chaser', m.x - 60, m.y);
+      behind.hp = behind.maxHp = 1e6;
+      run(s, 2);
       expect(shown(s, 'burst')).toHaveLength(n === 5 ? 1 : 0);
-      expect(close.hp).toBe(n === 5 ? 1000 - MASTERY_FX.breach.burst.damage : 1000);
-      if (n === 4) continue;
-      expect(shown(s, 'burst')[0]).toMatchObject({ index: 0, radius: 90 });
-      expect(at.y - close.y).toBeCloseTo(60 + MASTERY_FX.breach.burst.push, 0);
+      if (n === 5) {
+        expect(shown(s, 'burst')[0]).toMatchObject({ index: 0, radius: 90 });
+        expect(m.x - behind.x).toBeCloseTo(60 + MASTERY_FX.breach.burst.push, 0);
+      }
     }
   });
 
-  it('보호막을 두르고 시작한다: 생존 전문은 스스로, 지원 전문은 칸이 가장 적은 두 명. 쌓이지 않는다', () => {
-    const squad = (armor = 'armor_basic'): DeployedSoldier[] => [
-      soldier({ id: 'm', classId: 'support', rank: 6, maxHp: 140, abilities: picks('support', 1, 5) }),
-      soldier({ id: 'a', classId: 'assault', rank: 6, abilities: picks('assault', 1, 5), loadout: { weaponTier: 'conventional', armor, items: [] } }),
-      soldier({ id: 'b', maxHp: 140 }),
-      soldier({ id: 'c' }),
+  it('보호막을 두르고 시작한다: 방호 전문 돌격병과 거치 전문 기관총병. 의무병은 두르지 않는다', () => {
+    const squad = (n: number): DeployedSoldier[] => [
+      soldier({ id: 'm', classId: 'support', rank: 6, abilities: picks('support', 1, n) }),
+      soldier({ id: 'a', classId: 'assault', rank: 6, abilities: picks('assault', 1, n) }),
+      soldier({ id: 'h', classId: 'heavy', rank: 6, abilities: picks('heavy', 1, n) }),
     ];
-    // 돌격병은 스스로 두르고, 의무병은 남은 셋 가운데 3칸인 c 와 (4칸 동률이면 앞 순서인) 자신에게 건다
-    for (const armor of ['armor_basic', 'armor_reinforced']) {
-      const s = start(squad(armor), { cells: true });
-      expect(s.squad.map((m) => m.hp)).toEqual([4, 3, 4, 3]);
-      expect(shields(s)).toEqual([1, 1, 0, 1]);
-      expect(s.squad.map((m) => m.cells!.warded)).toEqual([true, false, false, true]);
-    }
-    expect(start(squad()).squad.every((m) => m.cells === undefined)).toBe(true); // 수치 규칙
-    const four = squad();
-    four[0].abilities = picks('support', 1, 4);
-    four[1].abilities = picks('assault', 1, 4);
-    expect(shields(start(four, { cells: true }))).toEqual([0, 0, 0, 0]);
+    expect(shields(start(squad(5), { cells: true }))).toEqual([0, 1, 1]);
+    expect(shields(start(squad(4), { cells: true }))).toEqual([0, 0, 0]);
+    expect(start(squad(5)).squad.every((m) => m.cells === undefined)).toBe(true); // 수치 규칙
   });
 
   it('기갑병은 병과 능력을 쓰지 않으므로 전문화도 없다', () => {
@@ -775,22 +596,23 @@ describe('갈래 전문화', () => {
 });
 
 describe('모든 병과 능력을 함께 켠 분대', () => {
-  /** 돌격 돌파·중화기 기관총·저격 엄호·의무 보호 갈래의 소령 네 명과 반대 갈래의 두 명, 캠페인 규칙(칸 + 뱀서 전환) */
-  const veterans = (seed: number, rules: Partial<RunLaunch>): RunState => {
+  /** 줄 = 0 이면 일곱 병과의 첫 갈래, 1 이면 둘째 갈래의 소령들, 캠페인 규칙(칸 + 뱀서 전환) */
+  const veterans = (seed: number, rules: Partial<RunLaunch>, line: 0 | 1 = 0): RunState => {
     const make = (classId: CombatClassId, line: 0 | 1): DeployedSoldier => soldier({ id: `${classId}${line}`, classId, rank: 7, aim: 85, abilities: abilitiesForLines(classId, 7, () => line) });
-    const squad = [make('assault', 0), make('heavy', 1), make('sniper', 1), make('support', 1), make('assault', 1), make('heavy', 0)];
-    return createRunState(seed, BALANCE, { ...storyLaunch(CHAPTERS[3], seed, squad, 6), ...rules }, CHAPTERS[3]);
+    const squad = COMBAT_CLASSES.map((c) => make(c, line));
+    return createRunState(seed, BALANCE, { ...storyLaunch(CHAPTERS[3], seed, squad, 7), ...rules }, CHAPTERS[3]);
   };
   const digest = (s: RunState): string =>
     JSON.stringify([s.tick, s.kills, s.stats, s.squad.map((m) => [m.x, m.y, m.hp, m.state, m.ammo, m.shotsHit, m.damageDealt, m.abilityStates]), s.enemies.map((e) => [e.id, e.x, e.y, e.hp])]);
 
   it.each([
-    ['캠페인 규칙', { hpCells: true, survivorShift: {} }],
-    ['뱀서 전환이 꺼진 런', { hpCells: true }],
-    ['수치 규칙', {}],
-  ] as [string, Partial<RunLaunch>][])('%s: 같은 시드 두 번은 같고, 값이 깨지지 않으며, 능력이 실제로 나간다', (_, rules) => {
+    ['캠페인 규칙', { hpCells: true, survivorShift: {} }, 0],
+    ['캠페인 규칙, 둘째 갈래', { hpCells: true, survivorShift: {} }, 1],
+    ['뱀서 전환이 꺼진 런', { hpCells: true }, 1],
+    ['수치 규칙', {}, 0],
+  ] as [string, Partial<RunLaunch>, 0 | 1][])('%s: 같은 시드 두 번은 같고, 값이 깨지지 않으며, 능력이 실제로 나간다', (_, rules, line) => {
     const play = (): { s: RunState; kinds: Set<string> } => {
-      const s = veterans(5, rules);
+      const s = veterans(5, rules, line);
       const kinds = new Set<string>();
       for (let i = 0; i < 60 * 45 && s.phase !== 'ended'; i++) {
         if (s.phase === 'levelup') chooseUpgrade(s, 0);
@@ -805,7 +627,7 @@ describe('모든 병과 능력을 함께 켠 분대', () => {
     const a = play();
     expect(digest(play().s)).toBe(digest(a.s));
     for (const m of a.s.squad) for (const v of [m.x, m.y, m.hp, m.invuln, m.fireTimer]) expect(Number.isFinite(v)).toBe(true);
-    for (const kind of ['lunge', 'lungeEnd', 'burst', 'sweep', 'stagger']) expect(a.kinds).toContain(kind);
+    for (const kind of line === 0 ? ['blast', 'burst', 'sweep', 'line'] : ['blast', 'stagger', 'shield']) expect(a.kinds).toContain(kind);
   });
 
   it('끝난 런에서는 아무 능력도 나가지 않는다', () => {
@@ -817,24 +639,5 @@ describe('모든 병과 능력을 함께 켠 분대', () => {
     s.events.length = 0;
     run(s, 2);
     expect(s.events).toEqual([]);
-  });
-});
-
-describe('개인 이동 보너스', () => {
-  it('섞인 분대에서는 분대 속도를 바꾸지 않고 자기 자리를 따라가는 속도로 나타난다', () => {
-    const gap = (rushing: boolean): { left: number; speed: number } => {
-      const s = start([soldier({ id: 'a', classId: 'assault', rank: 7, mobility: 235, abilities: ['assault_hit_and_run'] }), soldier({ id: 'h', classId: 'heavy', mobility: 200 })]);
-      const m = s.squad[0];
-      const home = m.x;
-      if (rushing) abilityState(m, 'assault_hit_and_run')!.activeLeft = 1;
-      const speed = squadSpeed(s);
-      m.x = home + 200;
-      run(s, 0.3);
-      return { left: m.x - home, speed };
-    };
-    const plain = gap(false);
-    const fast = gap(true);
-    expect(fast.speed).toBe(plain.speed);
-    expect((200 - fast.left) / (200 - plain.left)).toBeCloseTo(1 + FX.hitAndRun.speedBonus, 6);
   });
 });

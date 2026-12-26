@@ -785,18 +785,6 @@ export const SOUNDS = {
       tone(c, out, { type: 'square', f: 880, t: 0.55, dur: 0.1, gain: 0.06, lp: 3000 });
     },
   },
-  /** 보호 장막: 분대를 덮는 반짝이는 막 */
-  ability_shelter: {
-    bus: 'sfx',
-    dur: 1.5,
-    gain: 0.45,
-    policy: CRITICAL,
-    render: (c, out) => {
-      bell(c, out, 880, 0, 1.3, 0.1);
-      [440, 660, 990].forEach((f, i) => tone(c, out, { f, t: i * 0.05, dur: 1.2, gain: 0.08, attack: 0.2, detune: 6 }));
-      noise(c, out, { dur: 1.0, gain: 0.06, filter: 'highpass', f: 4000, f2: 9000, attack: 0.3 });
-    },
-  },
   // ─── 결정 54 병과 능력 (8f52c3b) ───
   /** 반격 충격: 맞는 순간 몸에서 터지는 충격파 (쿵 + 바깥으로 퍼지는 바람) */
   ability_counter: {
@@ -1917,6 +1905,18 @@ export const SOUNDS = {
     render: (c, out, v) => {
       tone(c, out, { f: 140 * vp(v), f2: 55, dur: 0.18, gain: 0.45, attack: 0.002 });
       noise(c, out, { dur: 0.12, gain: 0.3, filter: 'bandpass', f: 900 * vp(v), q: 1 });
+    },
+  },
+  /** 지상 자동 포탑, 어깨 포탑, 드론의 한 발: 짧고 마른 딱 소리. 쉬지 않고 나므로 작게, 조금만 겹친다 */
+  bot_shot: {
+    bus: 'sfx',
+    dur: 0.07,
+    gain: 0.16,
+    variants: 3,
+    policy: { maxVoices: 2, minInterval: 0.09, priority: 0 },
+    render: (c, out, v) => {
+      noise(c, out, { dur: 0.03, gain: 0.3, filter: 'bandpass', f: 2400 * vp(v), q: 1.4 });
+      tone(c, out, { type: 'triangle', f: 620 * vp(v), f2: 240, dur: 0.05, gain: 0.2, attack: 0.001 });
     },
   },
   /** 방패정 전개: 올라가는 막 울림 */

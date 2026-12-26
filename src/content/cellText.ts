@@ -73,24 +73,19 @@ function trig(id: string): { every: number; sec: number; uses: number } {
 /** ID(능력·장비·유전자·개량) → 칸 규칙의 글. 표에 없으면 원래 글 그대로다 */
 const TEXT: Readonly<Record<string, () => Text>> = {
   // ─── 병과 능력 ───
-  assault_quick_recover: () => {
-    const f = BALANCE.abilityFx.quickRecover;
-    const inv = Math.min(BALANCE.hpCells.mulMax, BALANCE.abilities.assault_quick_recover?.invulnMul ?? 1);
-    return { description: `반경 ${f.closeRadius} 안에 적이 있는 동안 자신과 반경 ${f.allyRadius} 안 동료가 맞을 공격을 ${everyNth(f.closeCut)} 막는다. 맞은 뒤 무적 ${num(inv)}배, ${f.sec}초 동안 이동 +${pct(f.speedBonus)}` };
-  },
   assault_grit: () => {
     const g = BALANCE.hpCells.grit;
     return { description: `반경 ${BALANCE.abilityFx.grit.radius} 안의 적을 ${g.kills}번 처치하면 체력 1칸 회복 (회복한 뒤 ${g.restSec}초 동안은 세지 않는다)` };
   },
   assault_hold_on: () => {
     const t = trig('assault_hold_on');
-    return { description: `쓰러질 공격을 1칸으로 버티고, 맞은 뒤 무적이 ${t.sec}초 길어진다 (작전당 ${t.uses}회)` };
+    return { description: `쓰러질 공격을 1칸으로 버티고 둘레를 크게 밀어낸다. 맞은 뒤 무적이 ${t.sec}초 길어진다 (작전당 ${t.uses}회)` };
   },
   support_medic_kit: () => {
     const m = BALANCE.hpCells.medic;
-    return { description: `반경 ${BALANCE.classKits.heal.radius} 안의 다친 대원 한 명을 1칸 회복, 쓰러진 대원 안정화 (${m.interval}초마다). 맞은 지 ${m.calmSec}초가 지나야 치료할 수 있고, 치료받은 대원은 ${m.restSec}초 뒤에 다시 받는다` };
+    return { description: `드론이 반경 ${BALANCE.classKits.heal.radius} 안의 다친 대원 한 명에게 날아가 1칸을 고친다 (${m.interval}초마다). 의무병 곁의 쓰러진 대원은 안정된다. 맞은 지 ${m.calmSec}초가 지나야 치료할 수 있고, 치료받은 대원은 ${m.restSec}초 뒤에 다시 받는다` };
   },
-  support_field_care: () => ({ description: `의무 장비가 한 번에 ${BALANCE.hpCells.medic.fieldCarePatients}명을 치료한다` }),
+  support_field_care: () => ({ description: `드론이 한 번 나가서 ${BALANCE.hpCells.medic.fieldCarePatients}명을 잇달아 고친다` }),
   support_combat_stim: () => {
     const f = BALANCE.abilityFx.combatStim;
     const t = trig('support_combat_stim');
@@ -100,26 +95,12 @@ const TEXT: Readonly<Record<string, () => Text>> = {
     const t = trig('support_long_smoke');
     return { name: '치료 연막', description: `분대가 위급하거나 원거리 적 ${BALANCE.abilityFx.rangedThreatCount} 이상이면 ${t.sec}초 연막: 연막 안에서 맞는 탄을 ${everyNth(BALANCE.abilityFx.smoke.reduction)} 막고, 마지막 1칸인 대원을 1칸 회복 (작전당 ${t.uses}회)` };
   },
-  support_target_share: () => {
-    const f = BALANCE.abilityFx.targetShare;
-    return { description: `의무병이 맞힌 적이 ${f.sec}초 동안 분대에게 받는 피해 +${pct(f.damageMul - 1)}. 의무병이 준 보호막이 깨질 때 적을 더 멀리 밀어낸다` };
-  },
-  support_quick_care: () => ({ description: `의무 장비 주기 ×${BALANCE.abilities.support_quick_care?.healIntervalMul ?? 1}` }),
-  support_ammo_share: () => {
-    const base = findAbility('support_ammo_share')?.description ?? '';
-    return { description: `${base}. 깨진 보호막을 더 빨리 다시 걸 수 있다` };
-  },
   support_rally: () => ({ description: `안정화된 쓰러진 대원을 ${BALANCE.hpCells.medic.rallyCells}칸으로 일으킨다 (작전당 ${trig('support_rally').uses}회)` }),
-  support_morale: () => {
-    const f = BALANCE.abilityFx.morale;
-    return { description: `대원이 쓰러지거나 1칸만 남으면 ${f.sec}초 동안 분대 피해 +${pct(f.damageMul - 1)}와 보호막. 쓰러졌을 때는 보호막이 없는 대원 모두에게, 1칸일 때는 그 대원에게만 준다 (1칸일 때는 ${f.lastCellRest}초마다)` };
-  },
-  support_shelter: () => ({ name: '일제 처치', description: `분대 체력이 ${pct(BALANCE.hpCells.medic.massHealBelow)} 이하면 서 있는 대원 모두 1칸 회복 (작전당 ${trig('support_shelter').uses}회)` }),
   support_combat_care: () => {
     const f = BALANCE.abilityFx.combatCare;
-    return { name: '이중 방호', description: `의무 장비로 치료한 대원에게 보호막도 건다. 방호 자극제는 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
+    return { name: '이중 방호', description: `드론이 고친 대원에게 보호막도 건다. 방호 자극제는 한 번에 ${BALANCE.hpCells.ward.combatCareTargets}명에게 건다. 건 뒤 ${f.sec}초 동안 분대 이동 +${pct(f.speedBonus)}, 연사 +${pct(f.fireRateBonus)}` };
   },
-  support_lifeline: () => ({ description: `분대 출혈 시간 +${pct(BALANCE.abilityFx.lifeline.bleedMul - 1)}. 의무 장비를 ${BALANCE.hpCells.medic.lifelineHeals}번 받은 쓰러진 대원은 1칸으로 일어난다` }),
+  support_lifeline: () => ({ description: `분대 출혈 시간 +${pct(BALANCE.abilityFx.lifeline.bleedMul - 1)}. 의무 드론의 치료를 ${BALANCE.hpCells.medic.lifelineHeals}번 받은 쓰러진 대원은 1칸으로 일어난다` }),
   // ─── 기갑병 ───
   mech_guard: () => ({ description: `적이 조금 더 멀어도 기갑병을 먼저 노린다. 공격을 막거나 칸이 닳을 때마다 힘을 모아, ${BALANCE.mech.guard.charge}번이면 적이 몰린 쪽을 내리쳐 밀어내고 ${BALANCE.mech.guard.stunSec}초 멈춘다 (적어도 ${trig('mech_guard').every}초 간격)` }),
   mech_repair_mist: () => {
@@ -175,19 +156,14 @@ export function abilityName(id: string): string {
   return a ? withCellText(a).name : id;
 }
 
-/** 칸 규칙의 의무병 두 갈래 이름과 설명 */
-const SUPPORT_LINES: readonly [string, string] = ['회복', '보호·강화'];
-const SUPPORT_NOTES: readonly [string, string] = ['닳은 칸을 채우고 쓰러진 대원을 일으킨다', '맞기 전에 보호막을 걸고 화력을 끌어올린다'];
-
-export function classLines(id: CombatClassId, on = cellRules()): { names: readonly [string, string]; notes: readonly [string, string] } {
-  return on && id === 'support' ? { names: SUPPORT_LINES, notes: SUPPORT_NOTES } : { names: CLASS_LINES[id], notes: CLASS_LINE_NOTES[id] };
+/** 병과의 두 갈래 이름과 설명 */
+export function classLines(id: CombatClassId): { names: readonly [string, string]; notes: readonly [string, string] } {
+  return { names: CLASS_LINES[id], notes: CLASS_LINE_NOTES[id] };
 }
 
 /** 칸 규칙에서 발동 방식이 달라지는 능력 (스킬 트리의 "발동" 줄). 달라지지 않으면 받은 것 그대로 */
 export function cellTrigger(a: AbilityDef): AbilityDef['trigger'] {
   const t = a.trigger;
   if (a.id === 'support_medic_kit' && t.kind === 'cooldown') return { ...t, cooldownSec: BALANCE.hpCells.medic.interval };
-  // 일제 처치는 한 번에 끝난다 (보호 장막의 지속 시간이 없다)
-  if (a.id === 'support_shelter' && t.kind === 'perMission') return { kind: t.kind, uses: t.uses, condition: t.condition };
   return t;
 }

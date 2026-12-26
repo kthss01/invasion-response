@@ -206,18 +206,6 @@ function pixelCross(ctx: CanvasRenderingContext2D, cx: number, cy: number, arm: 
   ctx.fillRect(x - PX / 2, y - arm, PX, arm * 2);
 }
 
-/** 위를 가리키는 픽셀 겹화살 (n 겹) */
-function chevronsUp(ctx: CanvasRenderingContext2D, cx: number, cy: number, n: number, color: string, half = 2): void {
-  const x = snapPx(cx);
-  const y = snapPx(cy);
-  for (const [c, m] of [[INK, 1], [color, 0]] as const) {
-    ctx.fillStyle = c;
-    for (let k = 0; k < n; k++) {
-      for (let i = -half; i <= half; i++) ctx.fillRect(x + i * PX - (m * PX) / 2, y + k * PX * 3 + Math.abs(i) * PX - (m * PX) / 2, PX + m * PX, PX * (half > 2 ? 2 : 1) + m * PX);
-    }
-  }
-}
-
 export class ClassFx {
   private state: RunState | null = null;
   private readonly streaks: Streak[] = [];
@@ -344,11 +332,6 @@ export class ClassFx {
         kit.burst(x, y, { n: 14, colors: [WHITE, HEX.assault], speed: [120, 260], life: [0.2, 0.4], size: [4, 2], streak: 2, important: true });
         kit.shake = Math.max(kit.shake, 0.1);
         break;
-      case 'assault_spearhead':
-        kit.ring(x, y, 36, 0.26, RGB.assault, 6);
-        kit.later(0.12, () => kit.ring(x, y, 54, 0.3, '255, 226, 196', 4));
-        kit.burst(x, y, { n: 12, colors: [HEX.assault, '#ffffff'], speed: [90, 200], life: [0.25, 0.45], angle: -Math.PI / 2, spread: 1.6, streak: 2, important: true });
-        break;
       case 'heavy_barrage':
         this.volleyLeft.set(index, VOLLEY_SEC);
         this.wakeSeq = 0;
@@ -384,13 +367,6 @@ export class ClassFx {
       case 'support_rally':
         this.rallied = true;
         break;
-      case 'support_shelter': {
-        // 일제 처치: 모두에게 빛이 내려온다
-        let k = 0;
-        for (const s of state?.squad ?? []) if (s.state === 'active' && !s.mech) push(this.lights, { index: s.index, life: 0.8, max: 0.8, delay: k++ * 0.06 }, 8);
-        kit.ring(x, y, 120, 0.5, RGB.support, 5);
-        break;
-      }
       case 'support_medic_kit':
         // 치료받은 대원에게 십자가 날아간다
         for (const i of this.healed) if (i !== index) push(this.flyers, { index: i, x0: x, y0: y - 8, heal: true, life: 0.36, max: 0.36 }, 10);
@@ -407,18 +383,6 @@ export class ClassFx {
     const kind: string = ev.kind;
     const s = state?.squad[ev.index];
     switch (kind) {
-      case 'lunge': {
-        const d = Math.hypot(tx - x, ty - y);
-        const back = Math.atan2(y - ty, x - tx);
-        // 발밑을 박차는 먼지
-        kit.burst(x, y + 6, { n: 10, colors: DUST, speed: [80, 220], life: [0.2, 0.42], size: [5, 3], angle: d > 1 ? back : undefined, spread: 1.3, layer: 'ground', important: true });
-        if (d > 6) push(this.streaks, { x0: x, y0: y, x1: tx, y1: ty, faint: false, far: s?.abilities.includes('assault_dash') ?? false, life: 0.5, max: 0.5 }, 8);
-        else kit.ring(x, y, 26, 0.2, RGB.assault, 4);
-        break;
-      }
-      case 'lungeEnd':
-        if (Math.hypot(tx - x, ty - y) > 6) push(this.streaks, { x0: x, y0: y, x1: tx, y1: ty, faint: true, far: false, life: 0.4, max: 0.4 }, 8);
-        break;
       case 'burst':
         // 돌파 전문: 돌입이 끝나는 자리에서 둘레를 밀어낸다
         kit.ring(tx, ty, ev.radius, 0.28, RGB.assault, 7);
@@ -455,17 +419,6 @@ export class ClassFx {
       case 'execute':
         push(this.marks, { x: tx, y: ty, r: ev.radius, life: 0.55, max: 0.55 }, 14);
         break;
-      case 'morale': {
-        kit.ring(x, y, Math.max(60, ev.radius), 0.55, RGB.support, 6);
-        kit.later(0.1, () => kit.ring(x, y, Math.max(40, ev.radius * 0.7), 0.45, '238, 243, 255', 3));
-        let k = 0;
-        for (const o of state?.squad ?? []) {
-          if (o.state !== 'active') continue;
-          push(this.risers, { index: o.index, life: 0.9, max: 0.9, delay: k++ * 0.05 }, 8);
-          if (ev.ally === undefined || ev.ally === o.index) push(this.wraps, { index: o.index, double: false, life: 0.5, max: 0.5, delay: 0.15 }, 10);
-        }
-        break;
-      }
       case 'ward': {
         if (ev.ally === undefined) break;
         const fly = ev.ally === ev.index ? 0 : 0.3;
@@ -512,7 +465,6 @@ export class ClassFx {
     if (dirt) this.dirt = 0.035 / density;
     if (heat) this.heat = 0.09 / density;
     if (!dirt && !heat) return;
-    const maxStacks = state.balance.abilityFx.spearhead.maxStacks;
     for (const s of state.squad) {
       if (s.state !== 'active' || s.abilityStates.length === 0) continue;
       if (dirt) {
@@ -524,7 +476,7 @@ export class ClassFx {
           kit.particle({ x: s.x + Math.cos(off) * d, y: s.y + Math.sin(off) * d, vx: fxRange(-30, 30), vy: fxRange(-20, 10), z: 2, vz: fxRange(60, 120), gravity: 420, life: 0.4, size: fxRand() < 0.4 ? PX * 2 : PX, color: DUST[Math.floor(fxRand() * 3)], layer: 'ground' });
         }
       }
-      if (heat && hot(s, maxStacks)) {
+      if (heat && hot(s)) {
         // 몸 양옆에서 오르는 불티 둘
         for (const side of [-1, 1]) {
           kit.particle({ x: s.x + side * fxRange(8, 15), y: s.y + fxRange(-6, 8), vx: side * fxRange(0, 10), vy: fxRange(-90, -55), life: fxRange(0.35, 0.55), size: fxRand() < 0.6 ? PX * 2 : PX, color: fxRand() < 0.6 ? HEX.assault : '#ffe2c4', drag: 1, streak: 2 });
@@ -570,30 +522,10 @@ export class ClassFx {
   drawGround(ctx: CanvasRenderingContext2D, state: RunState): void {
     for (const s of state.squad) {
       if (s.state !== 'active' || s.abilityStates.length === 0 || !this.kit.visible(s.x, s.y, 0)) continue;
-      if (s.lunge && s.lunge.back <= 0 && s.lunge.dist > 4) this.drawWedge(ctx, s, state.time);
-      if (hot(s, state.balance.abilityFx.spearhead.maxStacks)) drawHeat(ctx, s, state.time);
+      if (hot(s)) drawHeat(ctx, s, state.time);
       const a = sweepAngle(state, s);
       if (a !== null && s.fx.sweep !== undefined) this.drawFan(ctx, state, s, a);
       if (s.weapon === 'mg' && state.tick - s.firedTick < 14 && s.abilities.includes('heavy_braced')) drawBipod(ctx, s);
-    }
-  }
-
-  /** 뛰쳐나가 있는 돌격병의 발밑: 나아간 쪽을 가리키는 겹갈매기 */
-  private drawWedge(ctx: CanvasRenderingContext2D, s: Soldier, at: number): void {
-    const l = s.lunge!;
-    const step = visualSettings().reduceMotion ? 0 : (at * 3) % 1;
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'butt';
-    for (let k = 0; k < 2; k++) {
-      const d = s.radius + 8 + (k + step) * 8;
-      const cx = s.x + l.dirX * d;
-      const cy = s.y + s.radius * 0.6 + l.dirY * d * 0.7;
-      ctx.strokeStyle = `rgba(${k === 0 ? RGB.assault : '255, 226, 196'}, ${(0.8 - (k + step) * 0.3).toFixed(2)})`;
-      ctx.beginPath();
-      ctx.moveTo(cx - l.dirX * 7 - l.dirY * 8, cy - l.dirY * 5 + l.dirX * 6);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx - l.dirX * 7 + l.dirY * 8, cy - l.dirY * 5 - l.dirX * 6);
-      ctx.stroke();
     }
   }
 
@@ -673,7 +605,6 @@ export class ClassFx {
   drawOver(ctx: CanvasRenderingContext2D, state: RunState, at: number): void {
     const { kit } = this;
     const still = visualSettings().reduceMotion;
-    const morale = state.squadFx.moraleLeft;
     for (const s of state.squad) {
       if (s.state !== 'active' || !kit.visible(s.x, s.y, 0)) continue;
       const big = s.mech ? 1.7 : 1;
@@ -688,12 +619,6 @@ export class ClassFx {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(snapPx(s.x + Math.cos(g) * (s.radius + 7) * big), snapPx(s.y - 2 + Math.sin(g) * (s.radius + 10) * big), PX * 2, PX);
       }
-      // 사기 진작이 이어지는 동안: 어깨 위 겹화살 (끝나기 전에 깜박인다)
-      if (morale > 0 && !(morale < 1 && Math.floor(at * 8) % 2 === 0) && !this.risers.some((r) => r.index === s.index)) {
-        chevronsUp(ctx, s.x - (s.radius + 9) * big, s.y - s.radius * big - 4 + (still ? 0 : Math.round(Math.sin(at * 5 + s.index) * 1.5)), 2, HEX.support);
-      }
-      // 돌입: 코앞의 큰 총구 불꽃
-      if (s.lunge && s.lunge.back <= 0 && state.tick - s.firedTick <= 2) drawBlast(ctx, s);
     }
     for (const h of this.holds) {
       const s = state.squad[h.index];
@@ -729,13 +654,6 @@ export class ClassFx {
       if (!s || k < 0) continue;
       drawLight(ctx, s, k);
     }
-    for (const r of this.risers) {
-      const s = state.squad[r.index];
-      const k = progress(r);
-      if (!s || k < 0 || s.state !== 'active') continue;
-      ctx.globalAlpha = Math.min(1, (1 - k) * 3);
-      chevronsUp(ctx, s.x, s.y - s.radius - 12 - (still ? 12 : k * 26), 3, k < 0.3 ? '#ffffff' : HEX.support, 4);
-    }
     ctx.globalAlpha = 1;
   }
 
@@ -744,14 +662,9 @@ export class ClassFx {
   }
 }
 
-/** 몸 둘레에 열기가 오르는가: 선봉이 가득 찼거나 광란 돌격으로 돌입이 이어지는 중 */
-export function hot(s: Pick<Soldier, 'abilityStates' | 'fx'>, maxStacks: number): boolean {
-  for (const a of s.abilityStates) {
-    if (a.activeLeft <= 0) continue;
-    if (a.id === 'assault_spearhead' && (a.stacks ?? 0) >= maxStacks) return true;
-    if (a.id === 'assault_close_quarters' && (s.fx.frenzyExtra ?? 0) > 0) return true;
-  }
-  return false;
+/** 몸 둘레에 열기가 오르는가: 광란 사격 중 */
+export function hot(s: Pick<Soldier, 'abilityStates'>): boolean {
+  return s.abilityStates.some((a) => a.id === 'assault_frenzy' && a.activeLeft > 0);
 }
 
 /** 몸 둘레의 열기: 발밑에서 뛰는 주황 겹테 (선봉이 가득 찼거나 광란 돌격 중) */
@@ -912,26 +825,6 @@ function drawBipod(ctx: CanvasRenderingContext2D, s: Soldier): void {
   }
   ctx.fillStyle = HEX.heavy;
   for (const side of [-1, 1]) ctx.fillRect(snapPx(bx + ux * 11 - uy * side * 14) - PX * 1.5, snapPx(by + uy * 8 + ux * side * 11) - PX, PX * 3, PX * 2);
-}
-
-/** 돌입: 코앞에서 터지는 큰 총구 불꽃 (쐐기 두 겹) */
-function drawBlast(ctx: CanvasRenderingContext2D, s: Soldier): void {
-  const f = Math.hypot(s.faceX, s.faceY) || 1;
-  const ux = s.faceX / f;
-  const uy = s.faceY / f;
-  const mx = s.x + ux * (s.radius + 10);
-  const my = s.y + 2 + uy * (s.radius + 10);
-  for (const [color, len, half] of [[HEX.assault, 34, 15], ['#fff3d0', 22, 8]] as const) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(mx - uy * half * 0.35, my + ux * half * 0.35);
-    ctx.lineTo(mx + ux * len * 0.55 - uy * half, my + uy * len * 0.55 + ux * half);
-    ctx.lineTo(mx + ux * len, my + uy * len);
-    ctx.lineTo(mx + ux * len * 0.55 + uy * half, my + uy * len * 0.55 - ux * half);
-    ctx.lineTo(mx + uy * half * 0.35, my - ux * half * 0.35);
-    ctx.closePath();
-    ctx.fill();
-  }
 }
 
 /** 버티기: 몸을 죄는 네 꺾쇠와 흰 테. 무적이 끝날 때까지 남고, 끝나기 전에 깜박인다 */

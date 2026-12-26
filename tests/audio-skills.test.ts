@@ -65,10 +65,10 @@ describe('분대 고유 스킬의 소리 (18 문서 3절)', () => {
 });
 
 describe('지휘 명령과 승계의 소리 (18 문서 4절)', () => {
-  it('여섯 명령이 저마다 다른 소리를 하나씩 낸다', () => {
+  it('아홉 명령이 저마다 다른 소리를 하나씩 낸다', () => {
     const all = COMMAND_ORDER_LIST.map((o) => ids([{ type: 'commandOrder', id: o.id, x: 0, y: 0 }]));
     for (const one of all) expect(one).toHaveLength(1);
-    expect(new Set(all.map(([id]) => id)).size).toBe(6);
+    expect(new Set(all.map(([id]) => id)).size).toBe(COMMAND_ORDER_LIST.length);
     expect(Object.keys(ORDER_SOUND).sort()).toEqual(COMMAND_ORDER_LIST.map((o) => o.id).sort());
   });
 
@@ -293,7 +293,7 @@ describe('병과 스킬의 새 순간 (18 문서 1절)', () => {
   });
 
   it('능력 발동이 이미 소리를 내는 순간은 하나만 난다', () => {
-    const pairs: [ClassFxKind, string][] = [['lunge', 'assault_close_quarters'], ['counter', 'assault_counter'], ['precision', 'sniper_marksman'], ['execute', 'sniper_execute'], ['morale', 'support_morale']];
+    const pairs: [ClassFxKind, string][] = [['slug', 'assault_slug'], ['counter', 'assault_counter'], ['precision', 'sniper_marksman'], ['execute', 'sniper_execute']];
     for (const [kind, id] of pairs) {
       const got = ids([ability(id), fx(kind)]);
       expect(got, kind).toHaveLength(1);
@@ -326,7 +326,7 @@ describe('빠진 이벤트가 없다 (작업 09 B)', () => {
     psiFearSpread: [{ type: 'psiFearSpread', ...at }],
     psiWardPush: [{ type: 'psiWardPush', ...at, points: [0, 0] }],
   };
-  const FX: Record<ClassFxKind, true> = { lunge: true, lungeEnd: true, counter: true, burst: true, nextRocket: true, sweep: true, precision: true, stagger: true, execute: true, morale: true, ward: true };
+  const FX: Record<ClassFxKind, true> = { blast: true, slug: true, breath: true, guardian: true, holdOn: true, line: true, lineShot: true, backblast: true, topAttack: true, ring: true, shield: true, cover: true, lock: true, belt: true, breathHold: true, flare: true, watch: true, overdrive: true, counter: true, burst: true, nextRocket: true, sweep: true, precision: true, stagger: true, execute: true, ward: true };
 
   it('기갑·감응의 모든 이벤트가 소리를 내거나 조용한 목록에 있다 (둘 다는 아니다)', () => {
     for (const [type, evs] of Object.entries(EVENTS)) {

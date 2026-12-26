@@ -40,6 +40,12 @@ export interface Plate {
   left: number;
   /** 막은 순간의 번쩍임(초, 표시용) */
   flash: number;
+  /** 판의 길이 (없으면 balance.gear.plate.length) */
+  length?: number;
+  /** 그림: 없음 = 전개 장갑판, shield = 들고 다니는 방탄판, wall = 기술병의 방벽 */
+  look?: 'shield' | 'wall';
+  /** 대원 index(-1 = 분대 한가운데)를 따라다닌다 (classActs.ts carryPlates) */
+  carry?: { index: number; angle: number; dist: number };
 }
 
 /** 번식 억제제 구름 */
@@ -207,7 +213,7 @@ export function plateStopsShot(state: RunState, x: number, y: number, r: number)
   for (const p of state.squadFx.plates ?? []) {
     const dx = x - p.x;
     const dy = y - p.y;
-    if (Math.abs(dx * p.ux + dy * p.uy) > c.length / 2 + r || Math.abs(dy * p.ux - dx * p.uy) > c.width / 2 + r) continue;
+    if (Math.abs(dx * p.ux + dy * p.uy) > (p.length ?? c.length) / 2 + r || Math.abs(dy * p.ux - dx * p.uy) > c.width / 2 + r) continue;
     p.flash = 0.15;
     state.events.push({ type: 'coverHit', x, y });
     return true;
@@ -235,7 +241,7 @@ function holdAtPlates(state: RunState, dt: number): void {
       const along = dx * p.ux + dy * p.uy;
       const across = dy * p.ux - dx * p.uy;
       const deep = c.width / 2 + e.radius - Math.abs(across);
-      if (deep <= 0 || Math.abs(along) > c.length / 2 + e.radius) continue;
+      if (deep <= 0 || Math.abs(along) > (p.length ?? c.length) / 2 + e.radius) continue;
       if (breaksPlate(e)) {
         p.left = 0;
         state.events.push({ type: 'plateBroken', x: p.x, y: p.y });

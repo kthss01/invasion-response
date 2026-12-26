@@ -10,6 +10,7 @@ import {
   updateSpawning,
 } from './enemies';
 import { updateAbilities } from './abilities';
+import { updateClassActs } from './classActs';
 import { updateGel } from './gel';
 import { updateGenes } from './genes';
 import { updateLoot } from './loot';
@@ -97,6 +98,7 @@ export function step(state: RunState): void {
   updatePsi(state, dt); // 감응 능력 (감응병이 있을 때만)
   updateMechs(state, dt); // 기갑병 슈트 능력 (기갑병이 있을 때만)
   updateCommand(state, dt); // 장교의 지휘 명령과 승계 (켠 런만)
+  updateClassActs(state, dt); // 병과 능력의 새 행동: 잇달아 쏘기, 유탄과 미사일, 포탑, 드론 (19 문서 2.3)
   updateSquadSkill(state, dt); // 분대 고유 스킬 (특기를 들고 나온 런만)
   updateGarrison(state, dt); // 기지 방어전의 아군 방어조 (있을 때만)
   updateWeapons(state, dt);

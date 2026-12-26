@@ -204,9 +204,12 @@ const BIG_MINE = 90;
 /** 지휘 명령 (18 문서 4절) */
 export const ORDER_SOUND: Readonly<Record<string, SoundId>> = {
   order_charge: 'order_charge',
+  order_advance: 'order_advance',
+  order_barrage: 'order_barrage',
   order_fire: 'order_fire',
   order_focus: 'order_focus',
   order_hold: 'order_hold',
+  order_fortify: 'order_fortify',
   order_cover: 'order_cover',
   order_link: 'order_link',
 };
@@ -238,8 +241,11 @@ const STEADY_PUSH = { rate: 1.19, gain: 0.85 } as const;
  * nextRocket·sweep·stagger·ward 는 새 소리, burst 는 있는 소리를 쓴다.
  */
 export const CLASS_FX_SOUND: Readonly<Record<string, { id: SoundId; rate?: number; gain?: number } | null>> = {
-  lunge: null, // 능력 발동(assault_close_quarters)이 낸다
-  lungeEnd: null, // 제자리로 돌아올 뿐이다. 돌파 전문이면 burst 가 함께 온다
+  blast: null, // 한 발마다 산탄 소리(soldierFired)가 난다
+  slug: null, // 능력 발동(assault_slug)이 낸다
+  breath: null, // 능력 발동(assault_dragon_breath)이 낸다
+  guardian: { id: 'ability_counter', rate: 0.9 },
+  holdOn: { id: 'ability_counter', rate: 0.7, gain: 1.1 },
   counter: null, // 능력 발동(assault_counter)이 낸다
   burst: { id: 'ability_counter', rate: 0.8, gain: 1.1 }, // 돌파 전문의 충격: 반격 충격과 같은 물리라 같은 소리를 낮고 크게
   nextRocket: { id: 'class_rocket' },
@@ -247,7 +253,19 @@ export const CLASS_FX_SOUND: Readonly<Record<string, { id: SoundId; rate?: numbe
   precision: null, // 능력 발동(sniper_marksman)이 낸다
   stagger: { id: 'class_stagger' },
   execute: null, // 능력 발동(sniper_execute)이 낸다
-  morale: null, // 능력 발동(support_morale)이 낸다
+  line: null, // 아래의 여럿은 능력 발동(ABILITY_SOUND)이 낸다
+  lineShot: { id: 'class_stagger', rate: 1.2 },
+  backblast: { id: 'smoke_pop', rate: 0.8 },
+  topAttack: null,
+  ring: null,
+  shield: null,
+  cover: null,
+  lock: { id: 'class_stagger', rate: 0.8 },
+  belt: null, // 능력 발동(heavy_ammo_belt)이 낸다
+  breathHold: null,
+  flare: null,
+  watch: null,
+  overdrive: null,
   ward: { id: 'class_ward' }, // 한 틱에 하나만. 두 명이 받으면 두 번 켜지는 변형
 };
 /** 전술을 쏘아 올리는 소리 (결정 100) */
@@ -326,6 +344,15 @@ const SIMPLE: Record<string, SoundId> = {
   mechPunch: 'mech_punch',
   mechMist: 'mech_mist',
   mechShock: 'mech_shock',
+  // 기술병의 설치물과 의무병의 드론 (19 문서 2.3) [잠정]
+  turretPlaced: 'mine_armed',
+  chargePlaced: 'mine_armed',
+  claymoreBlast: 'explosion',
+  crateUsed: 'reload_mag_in',
+  turretFired: 'bot_shot',
+  droneFired: 'bot_shot',
+  droneCare: 'stabilized',
+  droneEmp: 'mech_shock',
   psiSlam: 'psi_slam', // 떠 있던 무리가 내리꽂힘 (18 문서 6절)
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
@@ -351,6 +378,9 @@ export const SILENT_EVENTS: ReadonlySet<string> = new Set([
   'orderBlocked', // 같은 틱의 mechBlock 이 더 묵직하게 낸다
   'mechMineLaid', // 다섯이 한 틱에 놓인다: 같은 틱의 능력 발동(mech_mines)이 한 번에 낸다
   'mechRepaired', // 같은 틱의 soldierRevived 가 소리를 낸다
+  'turretGone', // 자폭 장치면 explosion 이 낸다
+  'cratePlaced', // 같은 틱의 turretPlaced 가 소리를 낸다
+  'droneDive', // 같은 틱의 explosion 이 낸다
   'psiAllyStrike', // 지배된 무리가 0.6초마다 친다: 맞은 소리는 같은 틱의 enemyHit 이 낸다. 적의 탄 소리를 내면 위협으로 들린다
 ]);
 
@@ -412,20 +442,46 @@ export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
   sniper_chain_shot: 'ability_chain',
   sniper_mark: 'ability_mark',
   assault_close_quarters: 'ability_surge',
-  assault_spearhead: 'ability_surge',
   assault_hold_on: 'ability_hold',
-  support_shelter: 'ability_shelter',
-  // 결정 54 (8f52c3b). 자주 오는 투지·치고 빠지기는 소리 쪽 최소 간격으로 거른다
+  // 결정 54 (8f52c3b). 자주 오는 투지는 소리 쪽 최소 간격으로 거른다
   assault_counter: 'ability_counter',
-  assault_quick_recover: 'ability_dash',
-  assault_hit_and_run: 'ability_dash',
   assault_frenzy: 'ability_frenzy',
   assault_grit: 'ability_grit',
   heavy_spin_up: 'ability_spinup',
   sniper_execute: 'ability_execute',
   heavy_suppress: null, // classFx sweep → class_sweep
   support_combat_stim: 'item_stim', // 보호막을 걸었으면 classFx ward → class_ward 가 대신한다
-  support_morale: 'ability_surge', // 분대에 힘이 차오른다
+  // 19 문서 2.3절 [잠정]: 있는 소리를 나눠 쓴다. 발사음·폭발음이 따로 나는 것은 null
+  assault_slug: 'ability_counter',
+  assault_dragon_breath: 'mech_flame_on',
+  assault_guardian: null, // classFx guardian
+  infantry_focus_fire: null, // classFx sweep → class_sweep
+  infantry_cover_fire: 'ability_dash',
+  infantry_grenade: null, // 유탄 발사음(soldierFired)과 폭발음
+  infantry_finishing_grenade: null,
+  infantry_flash_shell: null,
+  infantry_grenade_volley: null,
+  infantry_hold_line: 'ability_mark',
+  infantry_unbroken: 'ability_spinup',
+  rocketeer_guided: 'ability_mark',
+  rocketeer_swarm: 'tactic_launch',
+  rocketeer_top_attack: 'tactic_call',
+  heavy_ammo_belt: 'ability_snap',
+  heavy_gun_shield: 'ability_hold',
+  heavy_ring_fire: 'ability_frenzy',
+  heavy_ally_cover: 'ability_mark',
+  sniper_finisher: 'ability_focus',
+  sniper_flare: 'smoke_pop',
+  sniper_breath: 'ability_focus',
+  sniper_watch_zone: 'ability_mark',
+  support_drone_dive: 'ability_dash',
+  support_drone_emp: null, // droneEmp
+  support_drone_overdrive: 'ability_surge',
+  engineer_turret: null, // turretPlaced
+  engineer_heavy_turret: null,
+  engineer_claymore: null, // chargePlaced
+  engineer_line_charge: null,
+  engineer_barricade: null, // plateDeployed
   // 감응병 (18 문서 6절): 같은 틱의 psiCast 가 PSI_SOUND 로 낸다
   psi_rupture: null,
   psi_courage: null,
@@ -451,10 +507,6 @@ export function abilitySound(abilityId: string | undefined): SoundId | null {
 
 /** 표적 지시가 옮겨 갈 때 표적 지정음의 높이 [잠정] */
 const ORDER_MOVED_RATE = 1.19;
-/** 선봉 가득 참은 돌입과 같은 소리를 높게 낸다 */
-const SPEARHEAD_RATE = 1.26;
-/** 치고 빠지기는 재빠른 몸놀림과 같은 질주 소리를 조금 높게 */
-const HIT_AND_RUN_RATE = 1.12;
 /** 연쇄 저격이 이 간격(초) 안에 이어지면 음을 한 칸 올린다 */
 const CHAIN_COMBO_GAP = 0.6;
 
@@ -1145,9 +1197,7 @@ export class RunAudioDirector {
           if (!id || (ev.abilityId === 'support_combat_stim' && wards.has(ev.index))) break;
           const s = soldierAt(ev.index);
           const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
-          if (ev.abilityId === 'assault_spearhead') req.rate = SPEARHEAD_RATE;
-          else if (ev.abilityId === 'assault_hit_and_run') req.rate = HIT_AND_RUN_RATE;
-          else if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
+          if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
           out.push(req);
           break;
         }

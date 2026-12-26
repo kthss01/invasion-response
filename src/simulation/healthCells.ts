@@ -20,6 +20,7 @@ import { orderCovers, orderHolds } from './commandOrder';
 import { gearBraceBlocks, gearBreath, gearShieldBlocks, type HitSource } from './gear';
 import { isAirborne } from './gliders';
 import { surrounded } from './shiftHorde';
+import { sendDrone } from './medicDrones';
 import { onSkillHurt } from './squadSkill';
 import type { Enemy, Hazard, RunState, Soldier } from './state';
 import { shove } from './walls';
@@ -179,14 +180,13 @@ export function takeCellHit(state: RunState, s: Soldier, mul: number, heavy: boo
   if (gearShieldBlocks(state, s)) return { hit: 'blocked', lost: 0 }; // 개인 보호막은 다시 차므로 한 번뿐인 보호막보다 먼저 쓴다
   if (k.shield > 0) {
     k.shield -= 1;
-    const share = k.warded && state.squad.some((m) => m.state === 'active' && hasAbility(m, 'support_target_share'));
     if (k.warded) {
       k.warded = false;
       k.wardRest = c.ward.restSec;
     }
     state.events.push({ type: 'cellBlocked', index: s.index, x: s.x, y: s.y, by: 'shield' });
     onSkillHurt(state);
-    pushAway(state, s, share ? c.ward.breakPushMul : 1);
+    pushAway(state, s);
     return { hit: 'blocked', lost: 0 };
   }
   if (gearBraceBlocks(state, s, source)) return { hit: 'blocked', lost: 0 };
@@ -299,7 +299,13 @@ export function gritKill(state: RunState, s: Soldier): boolean {
 
 const near = (a: Soldier, b: Soldier, r: number): boolean => distSq(a.x, a.y, b.x, b.y) <= r * r;
 
-/** 의무 장비 (회복 갈래의 바탕). 할 일이 있어 썼으면 true */
+/** 의무 드론이 대원 o 에게 닿았다: 1칸 회복. shield 면 보호막도 (이중 방호). 드론이 나는 동안 쓰러졌으면 medicDrones.ts 가 거른다 */
+export function applyCare(state: RunState, s: Soldier, o: Soldier, shield: boolean): void {
+  addCells(state, o, 1);
+  if (shield) wardSoldiers(state, s, [o]);
+}
+
+/** 의무 드론 (치료 갈래의 바탕): 다친 대원에게 드론을 보낸다. 할 일이 있어 썼으면 true. 쉬는 시간은 보낼 때부터 세어 여러 의무병이 한 대원에게 몰리지 않는다 */
 export function medicCells(state: RunState, s: Soldier): boolean {
   const c = state.balance.hpCells.medic;
   const r = healRadius(state, s);
@@ -310,11 +316,8 @@ export function medicCells(state: RunState, s: Soldier): boolean {
     .slice(0, hasAbility(s, 'support_field_care') ? c.fieldCarePatients : 1);
   const fallen = state.squad.filter((o) => (o.state === 'downed' || o.state === 'carried') && near(s, o, r) && (!o.stabilized || (lifeline && o.cells!.careRest <= 0)));
   if (patients.length === 0 && fallen.length === 0) return false;
-  for (const o of patients) {
-    addCells(state, o, 1);
-    o.cells!.careRest = c.restSec;
-  }
-  if (hasAbility(s, 'support_combat_care')) wardSoldiers(state, s, patients); // 이중 방호: 치료한 대원에게 보호막도
+  for (const o of patients) o.cells!.careRest = c.restSec;
+  sendDrone(state, s, patients, hasAbility(s, 'support_combat_care')); // 이중 방호: 치료한 대원에게 보호막도
   for (const o of fallen) {
     if (!o.stabilized) {
       o.stabilized = true;
@@ -353,38 +356,22 @@ export function startShields(state: RunState): void {
   for (const s of state.squad) if (mastered(s, 'assault', 1, 2) || mastered(s, 'heavy', 1, 2)) giveShield(state, s);
 }
 
-/** 사기 진작: 대원이 쓰러지면 보호막이 없는 나머지 대원에게 보호막 */
-export function wardSquad(state: RunState): void {
-  if (!cellsOn(state)) return;
-  for (const o of state.squad) giveShield(state, o, 'medic');
-}
-
 /** 치료 연막: 연막 안에서 마지막 1칸인 대원을 1칸 회복 */
 export function mendInSmoke(state: RunState, x: number, y: number, radius: number): void {
   if (!cellsOn(state)) return;
   for (const o of state.squad) if (o.state === 'active' && o.hp === 1 && distSq(o.x, o.y, x, y) <= radius * radius) addCells(state, o, 1);
 }
 
-/** 일제 처치 (보호 장막 자리): 분대가 절반 이하면 모두 1칸. 칸 규칙이 꺼졌으면 null */
-export function massHeal(state: RunState, squadFrac: number): boolean | null {
-  if (!cellsOn(state)) return null;
-  if (squadFrac > state.balance.hpCells.medic.massHealBelow) return false;
-  for (const o of state.squad) if (o.state === 'active') addCells(state, o, 1);
-  return true;
-}
-
 /** 매 틱: 쉬는 시간과 바닥 피해 식히기 (updateAbilities 뒤) */
 export function updateCells(state: RunState, dt: number): void {
   if (!cellsOn(state)) return;
-  const w = state.balance.hpCells.ward;
-  const faster = state.squad.some((m) => m.state === 'active' && hasAbility(m, 'support_ammo_share'));
   const rest = eased(state) ? state.balance.hpCells.ease : state.balance.hpCells.breather;
   for (const s of state.squad) {
     const k = s.cells;
     if (!k) continue;
     k.calm += dt;
     k.careRest = Math.max(0, k.careRest - dt);
-    k.wardRest = Math.max(0, k.wardRest - (faster ? dt / w.ammoShareRestMul : dt));
+    k.wardRest = Math.max(0, k.wardRest - dt);
     k.gritRest = Math.max(0, k.gritRest - dt);
     k.ground = Math.max(0, k.ground - dt);
     if (s.state !== 'active') continue;
