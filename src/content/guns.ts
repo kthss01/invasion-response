@@ -3,18 +3,26 @@
 // 발사 특성 수치는 시뮬레이션 balance(squadWeapons)가 정한다. 여기서는 표시용으로 읽기만 한다.
 // 명칭·해금·비용은 모두 [잠정]이며 원작 장비명을 쓰지 않는다.
 import type { ClassId, GunFamily, GunId, MaterialId, TargetPriority, UnlockId, WeaponTier } from '../squad/contract';
-import { BALANCE } from './balance';
+import { BALANCE, type SquadWeaponStats } from './balance';
 import { WEAPON_TIER_NAMES } from './content';
+
+/** 총이 이기는 자리를 보이는 그림: 멀리 꾸준히 · 무거운 한 발 · 움직이며 · 밀어내기 · 뿌리기 · 큰 적 하나 · 꿰뚫기 · 걸으며 연사 · 거치 */
+export type GunScene = 'steady' | 'punch' | 'move' | 'shove' | 'sweep' | 'single' | 'pierce' | 'walkfire' | 'brace';
 
 export interface GunDef {
   id: GunId;
   family: GunFamily;
   name: string; // [잠정]
-  /** 성격 한 줄 (12.3 표) */
+  /** 성격 한 줄 (19 문서 3절) */
   description: string;
+  /** 언제 좋은가, 언제 아쉬운가. 고르는 화면이 수치보다 먼저 보인다 */
+  good: string;
+  bad: string;
+  /** 고르는 화면의 그림 (presentation/loadout/gunScene.ts) */
+  scene: GunScene;
   /** 장착할 수 있는 병과 */
   classes: readonly ClassId[];
-  /** 계열 기본 총. 재래식은 무한 지급(재고·제작 없음) */
+  /** 기본 지급. 재래식은 무한 지급(재고·제작 없음). 계열마다 첫 총과 카빈 */
   standard?: boolean;
   /** 재래식 제작 전에 연구로 열어야 하는 해금 키 (gun:<id>). 없으면 처음부터 제작 가능 [잠정] */
   unlock?: UnlockId;
@@ -28,18 +36,19 @@ export const GUN_FAMILY_NAMES: Readonly<Record<GunFamily, string>> = {
 };
 
 /** 설명 글의 탄창 수는 수치에서 읽는다 (수치만 바뀌고 글이 남지 않게) */
-const mag = (key: 'mg' | 'hmg' | 'battleRifle' | 'autoShotgun'): number => BALANCE.squadWeapons[key]!.magazine;
+const mag = (key: 'mg' | 'hmg' | 'battleRifle' | 'autoShotgun' | 'dmr'): number => BALANCE.squadWeapons[key]!.magazine;
 
+/** 총마다 이기는 자리가 하나씩 있다 (19 문서 3절, 결정 111). 재어 본 표는 scripts/gun-bench.mjs */
 export const GUNS: readonly GunDef[] = [
-  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '표준 연발. 연사 빠름, 퍼짐 큼, 탄 소모 빠름', classes: ['rookie', 'support'], standard: true },
-  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: `반자동 단발, 한 발 피해 높음, 퍼짐 작음, 탄창 ${mag('battleRifle')}`, classes: ['support'] },
-  { id: 'carbine', family: 'rifle', name: '카빈', description: '짧은 사거리, 빠른 연사, 장전 빠름, 이동 중 퍼짐 작음', classes: ['rookie', 'support'] },
-  { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '근거리 원뿔 산탄, 한 발씩 장전', classes: ['assault'], standard: true },
-  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: `연사 빠름, 산탄 수 적음, 탄창 ${mag('autoShotgun')}, 장전 길다`, classes: ['assault'], unlock: 'gun:auto-shotgun' },
-  { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '사격 전 0.3초 조준, 느린 반자동, 관통', classes: ['sniper'], standard: true },
-  { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: '반자동 연사, 피해 중간, 사거리 김, 관통 없음', classes: ['sniper'], unlock: 'gun:dmr' },
-  { id: 'lmg', family: 'mg', name: '경기관총', description: `이동형 대안. 탄 ${mag('mg')}, 장전 2.5초, 이동 중 퍼짐 작음`, classes: ['heavy'], unlock: 'gun:lmg' },
-  { id: 'hmg', family: 'mg', name: '중기관총', description: `탄 ${mag('hmg')}, 장전 4.5초, 멈추면 거치(퍼짐 절반·피해 +20%), 이동 중 퍼짐 큼`, classes: ['heavy'], standard: true },
+  { id: 'assaultRifle', family: 'rifle', name: '돌격소총', description: '멀리서 꾸준히 쏘는 기준 총. 서면 모이고 걸으면 퍼진다', good: '자리를 잡고 몰려오는 무리를 멀리서 줄일 때', bad: '계속 걸으면 탄이 퍼진다', scene: 'steady', classes: ['rookie', 'support'], standard: true },
+  { id: 'battleRifle', family: 'rifle', name: '전투소총', description: `느리지만 무거운 한 발이 두 명을 뚫는다. 탄창 ${mag('battleRifle')}`, good: '갑주를 두른 단단한 적이 섞여 있을 때', bad: '잔챙이가 많으면 손이 모자란다', scene: 'punch', classes: ['support'] },
+  { id: 'carbine', family: 'rifle', name: '카빈', description: '걸어도 퍼지지 않고 금세 장전한다. 든 대원마다 분대 전체가 빨라진다', good: '쉬지 않고 움직이며 싸울 때', bad: '사거리가 짧고 한 발이 가볍다', scene: 'move', classes: ['rookie', 'support'], standard: true },
+  { id: 'pumpShotgun', family: 'shotgun', name: '펌프 산탄총', description: '무거운 한 발이 붙은 적을 밀어낸다. 한 발씩 장전해 언제든 끊고 쏜다', good: '둘러싸이기 전에 밀어내고 길을 열 때', bad: '한 발 한 발 사이가 길다', scene: 'shove', classes: ['assault'], standard: true },
+  { id: 'autoShotgun', family: 'shotgun', name: '자동 산탄총', description: `산탄을 쉬지 않고 뿌린다. 탄창 ${mag('autoShotgun')}`, good: '약한 무리가 끝없이 밀려올 때', bad: '밀어내지 못하고 큰 적에게 약하다', scene: 'sweep', classes: ['assault'], unlock: 'gun:auto-shotgun' },
+  { id: 'sniperRifle', family: 'sniper', name: '저격총', description: '잠깐 겨눈 뒤 한 발. 정예와 보스에게 두 배로 아프다', good: '정예와 보스를 먼저 끊을 때', bad: '무리를 줄이는 데는 느리다', scene: 'single', classes: ['sniper'], standard: true },
+  { id: 'dmr', family: 'sniper', name: '지정사수 소총', description: `빠르게 쏘고 세 명을 뚫는다. 뚫어도 약해지지 않는다. 탄창 ${mag('dmr')}`, good: '줄지어 오는 무리를 꿰뚫을 때', bad: '큰 적 하나에는 약하다', scene: 'pierce', classes: ['sniper'], unlock: 'gun:dmr' },
+  { id: 'lmg', family: 'mg', name: '경기관총', description: `걸으면서도 그대로 쏟아붓는다. 탄 ${mag('mg')}`, good: '물러서거나 뚫고 나가며 쏠 때', bad: '버티고 서서 쏘면 중기관총이 낫다', scene: 'walkfire', classes: ['heavy'], unlock: 'gun:lmg' },
+  { id: 'hmg', family: 'mg', name: '중기관총', description: `멈추면 거치해 가장 세고, 맞은 적이 느려진다. 탄 ${mag('hmg')}`, good: '한자리에 버티며 길목을 묶을 때', bad: '걸으면 흔들리고 분대가 느려진다', scene: 'brace', classes: ['heavy'], standard: true },
 ];
 
 export const GUN_IDS: readonly GunId[] = GUNS.map((g) => g.id);
@@ -164,6 +173,12 @@ interface WeaponStatsLike {
   reloadTime: number;
 }
 
+/** 총의 시뮬레이션 수치 (자기 키 → 옛 계열 키 → 계열 기본) */
+function squadWeaponOf(gun: GunId): SquadWeaponStats {
+  const table = BALANCE.squadWeapons as unknown as Readonly<Record<string, SquadWeaponStats | undefined>>;
+  return table[gun] ?? table[SIM_WEAPON_KEY[gun] ?? ''] ?? table[LEGACY_WEAPON_KEY[findGun(gun)?.family ?? 'rifle']] ?? table.rifle!;
+}
+
 export function gunStats(gun: GunId, tier: WeaponTier): GunStatsView {
   const table = BALANCE.squadWeapons as unknown as Readonly<Record<string, WeaponStatsLike | undefined>>;
   const def = findGun(gun);
@@ -183,4 +198,63 @@ export function gunStats(gun: GunId, tier: WeaponTier): GunStatsView {
     pierce: w.pierce,
     borrowed: own === undefined,
   };
+}
+
+/** 총을 견주는 다섯 가지 (19 문서 3절). 수치표 대신 막대로 보인다 */
+export type GunTrait = 'crowd' | 'big' | 'move' | 'range' | 'uptime';
+export const GUN_TRAITS: readonly { id: GunTrait; name: string; help: string }[] = [
+  { id: 'crowd', name: '무리', help: '약한 적을 얼마나 빨리 줄이나' },
+  { id: 'big', name: '큰 적', help: '정예와 보스에게 얼마나 아픈가' },
+  { id: 'move', name: '걸으며', help: '걸으면서 무리를 얼마나 빨리 줄이나. 걸음이 빨라지는 몫도 넣는다' },
+  { id: 'range', name: '거리', help: '얼마나 멀리 쏘나' },
+  { id: 'uptime', name: '쉼 없이', help: '장전하느라 비는 시간이 얼마나 짧은가' },
+];
+
+/** 막대에서 밀어내는 총의 걸으며 값에 곱한다: 밀린 적이 길을 막지 못한다. scripts/gun-bench.mjs 의 펌프와 자동 산탄총 차이에 맞췄다 [잠정] */
+const PUSH_WALK_MUL = 1.4;
+
+/** 막대 길이를 정하는 원래 값. 조준 60 인 대원이 쏜다고 본다 */
+function rawTraits(w: SquadWeaponStats, tier: WeaponTier): Record<GunTrait, number> {
+  const t = BALANCE.weaponTiers[tier];
+  const aim = 60;
+  const braceMul = w.brace?.damageMul ?? 1;
+  const fire = (w.magazine * w.cooldown * t.cooldownMul) / (w.spinUp?.to ?? 1);
+  const reload = w.reloadPerRound ? w.reloadTime * w.magazine : w.reloadTime;
+  const rate = w.magazine / (fire + reload); // 장전까지 넣은 초당 발사 수
+  const damage = w.damage * t.damageMul;
+  const crit = 1 + aim * (w.critPerAim ?? 0) * ((w.critMul ?? 1) - 1);
+  // 산탄은 알이 몇 개씩 같은 적에게 맞는다
+  const targets = w.pellets > 1 ? w.pellets * 0.5 : 1 + w.pierce * (1 - (w.pierceFalloff ?? 0));
+  // 약한 적(재래식 기준 체력 10)을 한 번에 쓰러뜨리고 남는 피해는 버린다. 단계가 오르면 적도 단단해지므로 단계는 길이만 늘리고 총의 순서는 바꾸지 않는다
+  const spread = w.spread * (1 - aim / 100);
+  const hit = 1 / (1 + spread * (w.brace?.spreadMul ?? 1) * 3); // 퍼져서 빗나가는 몫
+  const kill = targets * Math.min(1, w.damage / 10) * t.damageMul;
+  const crowd = rate * kill * hit;
+  // 걸으며: 거치 없이, 걸을 때의 연사와 퍼짐으로 무리를 줄이는 빠르기. 새 표적을 겨누는 시간도 넣는다
+  const walkFire = fire / (w.moveRateMul ?? 1) + w.magazine * (w.aimTime ?? 0);
+  const walkHit = 1 / (1 + spread * (w.moveSpreadMul ?? 1) * 3);
+  const walkSpeed = (w.firingMoveMul ?? 1) * (w.light ? w.light.self * (1 + w.light.squad * 3) : 1);
+  return {
+    crowd: crowd * Math.min(1.35, braceMul),
+    big: rate * (w.reloadPerRound ? 1.15 : 1) * hit * damage * w.pellets * crit * (w.highValueDamageMul ?? 1) * braceMul,
+    move: (w.magazine / (walkFire + reload)) * kill * walkHit * walkSpeed * (w.hitPush ? PUSH_WALK_MUL : 1),
+    range: w.range,
+    uptime: w.reloadPerRound ? 0.9 : fire / (fire + reload), // 한 발씩 넣는 총은 언제든 끊고 쏜다
+  };
+}
+
+const TRAIT_MAX = ((): Record<GunTrait, number> => {
+  const out: Record<GunTrait, number> = { crowd: 0, big: 0, move: 0, range: 0, uptime: 1 };
+  for (const g of GUNS) {
+    const raw = rawTraits(squadWeaponOf(g.id), 'pulse');
+    for (const k of Object.keys(out) as GunTrait[]) out[k] = Math.max(out[k], raw[k]);
+  }
+  return out;
+})();
+
+/** 총 × 단계의 막대 길이 0~1. 무리, 큰 적, 걸으며는 총마다 몇 배씩 차이 나서 제곱근으로 줄인다 */
+export function gunTraits(gun: GunId, tier: WeaponTier): Record<GunTrait, number> {
+  const raw = rawTraits(squadWeaponOf(gun), tier);
+  const k = (id: GunTrait, pow = 1): number => Math.max(0.04, Math.min(1, raw[id] / TRAIT_MAX[id])) ** pow;
+  return { crowd: k('crowd', 0.5), big: k('big', 0.5), move: k('move', 0.5), range: k('range'), uptime: k('uptime') };
 }

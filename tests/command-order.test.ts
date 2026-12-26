@@ -412,9 +412,11 @@ describe('명령의 효과', () => {
     for (const [rank, sec] of [[4, 5], [6, 7]] as const) {
       const s = field([man('l', 'sniper', rank, PSI), man('b', 'support', 1, { aim: 40 })]);
       ring(s, 12, 200);
+      s.squad[1].stillTime = 1;
       const spread = aimSpread(s, s.squad[1]);
       expect([orderPierce(s), orderGuardsMind(s)]).toEqual([0, false]);
       expect(order(s)?.id).toBe('order_link');
+      s.squad[1].stillTime = 1;
       expect(aimSpread(s, s.squad[1])).toBeCloseTo(spread * COMMAND.link.spreadMul, 9);
       expect([orderPierce(s), orderGuardsMind(s)]).toEqual([1, true]);
       run(s, sec - DT * 2);

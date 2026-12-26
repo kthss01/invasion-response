@@ -28,6 +28,7 @@ import { AMMO_COLORS, PIP_OFF, pipWidth, type AmmoState } from './ammoPips';
 import { drawCells, type CellView } from './cellsView';
 import { visualSettings } from './visualSettings';
 import { drawChevrons } from './fx/commandFx';
+import { gunLook } from './fx/gunLook';
 import { drawMuzzleFx } from './fx/weaponFx';
 import type { GeneLook } from './enhanced/marks';
 import { MECH_HEAD, barDrop, drawMech, drawMechDown, drawMechWork, headRise, type MechDraw } from './enhanced/mechView';
@@ -388,8 +389,15 @@ export function bodyFrameOf(s: SoldierDrawState, kneel: boolean, walkRate: numbe
   if (s.firing) {
     if (!kneel && (walkRate ?? 0) <= 0 && !s.moving) f.col = FIELD_FRAMES.recoil;
     const kind = weaponKindOf(s);
-    f.weaponBack = kind === 'shotgun' || kind === 'sniper' ? PX * 2 : PX;
-    f.weaponTilt = kind === 'shotgun' ? 0.14 : kind === 'sniper' ? 0.1 : 0;
+    const look = gunLook(s.gun);
+    if (look) {
+      // 총마다 반동이 다르다 (fx/gunLook.ts): 무거운 한 발은 크게 밀리고, 연사 총은 한 칸씩 떨린다
+      f.weaponBack = (look.back + (look.rattle && !reducedMotion() && Math.floor(time * 30) % 2 === 1 ? 1 : 0)) * PX;
+      f.weaponTilt = look.tilt;
+    } else {
+      f.weaponBack = kind === 'shotgun' || kind === 'sniper' ? PX * 2 : PX;
+      f.weaponTilt = kind === 'shotgun' ? 0.14 : kind === 'sniper' ? 0.1 : 0;
+    }
   }
   return f;
 }
@@ -476,7 +484,7 @@ function drawMuzzle(ctx: CanvasRenderingContext2D, s: SoldierDrawState, angle: n
   const sa = Math.sin(angle);
   // 기관총 예열(12.8): 예열될수록 화염이 길어진다
   const heat = kind === 'mg' ? Math.max(0, Math.min(1, s.spin ?? 0)) : 0;
-  drawMuzzleFx(ctx, kind, s.tier, s.x + ca * m.x - sa * m.y, s.y + 2 + sa * m.x + ca * m.y, angle, heat, time);
+  drawMuzzleFx(ctx, kind, s.tier, s.x + ca * m.x - sa * m.y, s.y + 2 + sa * m.x + ca * m.y, angle, heat, time, s.gun);
 }
 
 /** 위 층: HP 막대, 분대장 표식, 출혈 시간 고리·숫자, 업힘 표시 */

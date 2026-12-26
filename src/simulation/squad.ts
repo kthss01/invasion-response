@@ -305,19 +305,38 @@ export function squadSpeed(state: RunState): number {
   let slow = 0;
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
-    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s) * mindMoveMul(state, s)); // 통제체 교란 기동 감소
+    slowest = Math.min(slowest, s.mobility * abilityMobilityMul(state, s) * firingMoveMul(state, s) * lightGunMul(state, s) * mindMoveMul(state, s)); // 통제체 교란 기동 감소
     if (s.carrying >= 0 && !carriesFreely(s)) slow += b.squad.carrySlow;
   }
   const base = Number.isFinite(slowest) ? slowest : b.squad.speed;
   const passive = 1 + b.passives.speed.perLevel * state.passiveLevels.speed;
   const mul = Math.max(b.squad.minSpeedMul, 1 - slow);
-  return base * passive * mul * squadFxSpeedMul(state) * rivalSlowMul(state) * shiftMoveMul(state);
+  return base * passive * mul * lightSquadMul(state) * squadFxSpeedMul(state) * rivalSlowMul(state) * shiftMoveMul(state);
 }
 
 /** 사격 중 이동 배율 (기관총 −15%, 12.8): 최근 0.3초 안에 쏜 기관총 사수 */
 function firingMoveMul(state: RunState, s: Soldier): number {
   if (s.firedTick < 0 || state.tick - s.firedTick > Math.round(0.3 / state.balance.run.fixedDt)) return 1;
   return squadGunStats(state.balance, s.gun).firingMoveMul ?? 1;
+}
+
+/** 가벼운 총을 든 대원의 이동 배율 (카빈, 19 문서 3절) */
+function lightGunMul(state: RunState, s: Soldier): number {
+  return squadGunStats(state.balance, s.gun).light?.self ?? 1;
+}
+
+/** 가벼운 총이 분대에 주는 이동 배율: 분대는 가장 느린 대원에 맞춰 걸으므로, 든 대원이 짐을 나눠 져 한 명마다 분대 전체가 빨라진다 (19 문서 3절) */
+export function lightSquadMul(state: RunState): number {
+  let n = 0;
+  let bonus = 0;
+  for (const s of state.squad) {
+    if (s.state !== 'active' || n >= state.balance.squad.lightGunMax) continue;
+    const light = squadGunStats(state.balance, s.gun).light;
+    if (!light) continue;
+    n++;
+    bonus += light.squad;
+  }
+  return 1 + bonus;
 }
 
 /**
@@ -362,7 +381,7 @@ export function updateSquadMovement(state: RunState, dt: number): void {
     const dy = ty - s.y;
     const d = Math.hypot(dx, dy);
     if (d > 1e-6) {
-      const stepLen = Math.min(d, follow * abilityMobilityMul(state, s)); // 개인 이동 보너스는 자리를 따라가는 속도에 건다
+      const stepLen = Math.min(d, follow * abilityMobilityMul(state, s) * lightGunMul(state, s)); // 개인 이동 보너스는 자리를 따라가는 속도에 건다
       const way = walls && d > 40 && !goal ? regroupDirection(walls, s, tx, ty, s.radius * 0.6) : null;
       s.x += (way ? way.x : dx / d) * stepLen;
       s.y += (way ? way.y : dy / d) * stepLen;

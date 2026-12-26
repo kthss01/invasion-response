@@ -103,6 +103,7 @@ describe('적의 표적', () => {
 describe('병과 무기와 조준', () => {
   it('조준 100이면 흩어짐 0, 조준이 낮을수록 흩어짐이 커진다', () => {
     const s = squadRun(quietBalance(), [soldier({ aim: 100 }), soldier({ aim: 65 }), soldier({ aim: 30 })]);
+    for (const m of s.squad) m.stillTime = 1; // 걸으면 돌격소총은 더 퍼진다 (19 문서 3절)
     expect(aimSpread(s, s.squad[0])).toBe(0);
     expect(aimSpread(s, s.squad[1])).toBeCloseTo(BALANCE.squadWeapons.rifle.spread * 0.35, 9);
     expect(aimSpread(s, s.squad[2])).toBeGreaterThan(aimSpread(s, s.squad[1]));

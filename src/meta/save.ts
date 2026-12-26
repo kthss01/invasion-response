@@ -820,7 +820,11 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   for (const [id, n] of Object.entries(obj(o.inventory, 'inventory'))) {
     const qty = count(n, `inventory.${id}`);
     const item = findItem(id);
-    if (!item || item.standard) {
+    if (item?.standard && item.gun) {
+      // 카빈이 기본 지급이 되었다 (19 문서 3절): 만들어 둔 재래식 카빈은 제작에 든 재료로 돌려준다
+      for (const [m, v] of Object.entries(GUN_CRAFT_COST.conventional)) c.materials[m as keyof typeof c.materials] += (v ?? 0) * qty;
+      if (qty > 0) repaired.push(`기본 지급이 된 ${item.name} ×${qty} → 제작 재료로 돌려줌`);
+    } else if (!item || item.standard) {
       quarantine(c, `item:${id}`, qty);
       repaired.push(`재고의 알 수 없는 장비 ${id} ×${qty} 격리`);
     } else if (qty > 0) {

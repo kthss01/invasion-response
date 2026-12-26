@@ -330,16 +330,17 @@ describe('총기 선택 (결정 35)', () => {
   it('총기 장착: 재고가 있으면 바뀌고 재고가 준다, 재고가 없으면 사유', () => {
     const c = fresh();
     const s = c.roster[0];
-    const bad = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    c.research.done.push('tier:laser');
+    const bad = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'laser' });
     expect(bad.ok).toBe(false);
-    c.inventory.gun_carbine_conventional = 1;
-    const r = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'conventional' });
+    c.inventory.gun_carbine_laser = 1;
+    const r = campaignActions.equip(c, s.id, { slot: 'weapon', gun: 'carbine', tier: 'laser' });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const after = r.campaign.roster.find((x) => x.id === s.id)!;
     expect(after.loadout.gun).toBe('carbine');
-    expect(r.campaign.inventory.gun_carbine_conventional ?? 0).toBe(0);
-    expect(soldierGunName(after)).toBe('재래식 카빈');
+    expect(r.campaign.inventory.gun_carbine_laser ?? 0).toBe(0);
+    expect(soldierGunName(after)).toBe('레이저 카빈');
     // 단계만 넘기는 예전 호출도 그대로 동작 (지금 총 유지)
     const same = campaignActions.equip(r.campaign, s.id, { slot: 'weapon', tier: 'conventional' });
     expect(same.ok).toBe(true);

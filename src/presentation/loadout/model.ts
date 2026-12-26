@@ -4,10 +4,10 @@ import { soldierCells } from '../cells/soldierCells';
 import { CLASS_NAMES } from '../../content/content';
 import { BALANCE } from '../../content/balance';
 import { DEFAULT_ARMOR, findItem } from '../../content/items';
-import { gunItemId } from '../../content/guns';
+import { GUN_TRAITS, findGun, gunItemId, gunTraits, type GunDef, type GunTrait } from '../../content/guns';
 import { effectiveStats } from '../../meta';
 import { squadGunStats } from '../../simulation/gunStats';
-import type { SoldierRecord } from '../../squad/contract';
+import type { SoldierRecord, WeaponTier } from '../../squad/contract';
 import { gearAvailable, gunOptionBlocked, soldierGun, type BaseViewModel, type EquipChange, type LoadoutOption, type SoldierLoadoutView } from '../base/model';
 
 export type LoadoutSlot = 'weapon' | 'armor' | 'item';
@@ -194,4 +194,60 @@ export function statusNote(s: SoldierRecord, view: SoldierLoadoutView): { tone: 
 /** 병과 이름과 총 제한 설명 (고를 수 있는 총만 목록에 나온다) */
 export function classNote(s: SoldierRecord): string {
   return `${CLASS_NAMES[s.classId]}이 쓸 수 있는 총만 나온다`;
+}
+
+/** 주무기 선택지를 총마다 한 묶음으로 (카드 하나 = 총 하나, 그 안의 단추 = 단계). 순서는 선택지 순서 그대로 */
+export interface GunGroup {
+  gun: GunDef;
+  options: LoadoutOption[];
+  /** 이 총을 들고 있다 */
+  equipped: boolean;
+}
+
+export function gunGroups(s: SoldierRecord, options: readonly LoadoutOption[]): GunGroup[] {
+  const out: GunGroup[] = [];
+  for (const o of options) {
+    if (o.change.slot !== 'weapon') continue;
+    const gun = findGun(o.change.gun ?? soldierGun(s));
+    if (!gun) continue;
+    let group = out.find((x) => x.gun.id === gun.id);
+    if (!group) out.push((group = { gun, options: [], equipped: false }));
+    group.options.push(o);
+    if (o.equipped) group.equipped = true;
+  }
+  return out;
+}
+
+/** 카드(총)를 가리켰을 때 미리 볼 선택지: 장착한 것 → 지금과 같은 단계 → 첫 선택지 */
+export function groupOption(s: SoldierRecord, group: GunGroup): LoadoutOption | undefined {
+  return group.options.find((o) => o.equipped) ?? group.options.find((o) => o.change.slot === 'weapon' && o.change.tier === s.loadout.weaponTier) ?? group.options[0];
+}
+
+/** 선택지의 단계 (주무기 선택지가 아니면 null) */
+export function optionTier(o: LoadoutOption): WeaponTier | null {
+  return o.change.slot === 'weapon' ? o.change.tier : null;
+}
+
+export interface GunTraitDiff {
+  id: GunTrait;
+  name: string;
+  help: string;
+  /** 지금 든 총의 막대 길이 0~1 */
+  now: number;
+  /** 가리킨 총의 막대 길이. 가리킨 것이 없거나 같은 총이면 now 와 같다 */
+  next: number;
+  delta: 'up' | 'down' | null;
+}
+
+/** 막대 길이가 이만큼은 달라야 늘었다·줄었다고 적는다 */
+const TRAIT_EPS = 0.01;
+
+/** 지금 든 총과 가리킨 총(to)의 다섯 가지 막대 (19 문서 3절). to 가 없으면 지금 총만 */
+export function gunTraitDiff(from: SoldierRecord, to: SoldierRecord | null): GunTraitDiff[] {
+  const a = gunTraits(soldierGun(from), from.loadout.weaponTier);
+  const b = to ? gunTraits(soldierGun(to), to.loadout.weaponTier) : a;
+  return GUN_TRAITS.map((t) => {
+    const d = b[t.id] - a[t.id];
+    return { ...t, now: a[t.id], next: b[t.id], delta: Math.abs(d) < TRAIT_EPS ? null : d > 0 ? 'up' : 'down' };
+  });
 }

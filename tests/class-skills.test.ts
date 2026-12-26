@@ -22,6 +22,7 @@ const FX = BALANCE.abilityFx;
 const calm = (mutate?: (b: Balance) => void): Balance =>
   quietBalance((b) => {
     noFire(b);
+    delete b.squadWeapons.shotgun.hitPush; // 능력의 자리만 본다: 산탄이 적을 밀지 않게
     for (const e of Object.values(b.enemies)) e.speed = 0;
     mutate?.(b);
   });
@@ -395,7 +396,7 @@ describe('거치 사격', () => {
   it('걸으면서도 멈춰 거치했을 때만큼 자주, 세게 쏜다', () => {
     const walking = (abilities: string[], move: boolean): { shots: number; damage: number } => {
       const s = start([soldier({ classId: 'heavy', rank: 7, aim: 100, abilities, loadout: { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_basic', items: [] } })], {
-        b: calm((b) => (b.squadWeapons.hmg!.damage = 50)),
+        b: calm((b) => (b.squadWeapons.hmg!.damage = 100)),
       });
       const m = s.squad[0];
       m.kitTimer = 1e9;

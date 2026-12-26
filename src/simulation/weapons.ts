@@ -50,7 +50,7 @@ import { crowdPassThrough } from './horde';
 import { hordePassThrough } from './shiftHorde';
 import { crowdSpots, onShiftPulseFired } from './shiftTactics';
 import { reliefTarget, reliefThrough } from './bossRelief';
-import { blastPush, flashBurst } from './crowdControl';
+import { blastPush, flashBurst, isShoved } from './crowdControl';
 import { hitsWall, sees, shove } from './walls';
 import { cellsOn, healSoldier, medicCells } from './healthCells';
 
@@ -227,6 +227,7 @@ function fireAt(state: RunState, s: Soldier, target: Enemy, enhanced = false, sh
         ...(shots > 1 ? { lane: k % 2 === 0 ? -1 : 1 } : {}),
         ...(w.pierceFalloff ? { falloff: w.pierceFalloff } : {}),
         ...(w.hitSlow ? { hitSlow: w.hitSlow } : {}),
+        ...(w.hitPush ? { hitPush: w.hitPush } : {}),
       });
       s.shotsFired += 1;
     }
@@ -868,6 +869,12 @@ function explode(state: RunState, x: number, y: number, spec: ExplodeSpec, owner
   }
 }
 
+/** 산탄에 맞은 적이 사수 반대쪽으로 밀려난다 (펌프 산탄총, 19 문서 3절). 밀리는 동안은 걷지도 해치지도 못한다. 여러 알에 맞아도 한 번만 밀린다 */
+function pushHit(state: RunState, s: Soldier, e: Enemy, spec: { push: number; radius: number }): void {
+  if (isShoved(e) || distSq(s.x, s.y, e.x, e.y) > spec.radius * spec.radius) return;
+  blastPush(state, e, s.x, s.y, spec.radius, spec.push);
+}
+
 /** 아군 탄 이동과 충돌. 관통 탄은 정해진 수만큼 더 지나가고, 폭발 탄은 처음 닿거나 이동이 끝나면 터진다. */
 function updateProjectiles(state: RunState, dt: number): void {
   const maxR = state.balance.boss.radius;
@@ -939,6 +946,7 @@ function updateProjectiles(state: RunState, dt: number): void {
       if (pr.owner >= 0 && hit.alive) {
         applyTargetShare(state, pr.owner, hit); // 표적 공유 (12.10)
         onProjectileHit(state, pr.owner, hit, pr.kind); // 돌파 사격 밀어내기·탄막·경직탄 (결정 54)
+        if (pr.hitPush) pushHit(state, state.squad[pr.owner], hit, pr.hitPush);
       }
       if (firstHit && pr.kind === 'sniperRifle') staggerAround(state, pr.owner, hit);
       if (pr.through !== undefined && hit.horde) {

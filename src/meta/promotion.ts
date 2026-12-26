@@ -15,7 +15,7 @@ import type { AbilityDef, CombatClassId } from '../content/classes';
 import { findTraining } from '../content/research';
 import type { ClassId, RankIndex, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET } from '../squad/contract';
-import { findGun, gunAllowed, gunStockItem } from '../content/guns';
+import { gunAllowed, gunStockItem } from '../content/guns';
 import { addStock, loadoutGun } from './campaign';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
@@ -80,7 +80,7 @@ export function chooseAbility(campaign: CampaignState, soldierId: string, abilit
  */
 export function adoptClassGun(c: CampaignState, s: SoldierRecord, classId: ClassId): void {
   const gun = loadoutGun(s);
-  const keep = gunAllowed(gun, classId) && !(findGun(gun)?.standard && s.loadout.weaponTier === 'conventional');
+  const keep = gunAllowed(gun, classId) && !(gun === CLASS_DEFAULT_GUN.rookie && s.loadout.weaponTier === 'conventional');
   if (keep) {
     s.loadout.gun = gun;
     return;
