@@ -63,14 +63,14 @@ describe('강화 창 표시 모델', () => {
     const r = campaignActions.gene(c, id, 'mind_wall');
     if (!r.ok) throw new Error(r.message);
     const v = enhanceView(r.campaign)!.soldiers[id];
-    expect(v.job).toMatchObject({ kind: 'gene', days: 3, daysLeft: 3, paused: false });
+    expect(v.job).toMatchObject({ kind: 'gene', days: 2, daysLeft: 2, paused: false });
     expect(v.job!.refund).toContain('공생 겔 5');
     expect(option(r.campaign, 0, 'mind_wall').state).toBe('working');
     expect(option(r.campaign, 0, 'tracking_eye').state).toBe('blocked');
     const back = campaignActions.cancelEnhance(r.campaign, id);
     expect(back.ok && back.campaign.stores.gel).toBe(55);
     const done = r.campaign;
-    for (let i = 0; i < 3; i++) advanceEnhanceDay(done);
+    for (let i = 0; i < 2; i++) advanceEnhanceDay(done);
     expect(option(done, 0, 'mind_wall').state).toBe('current');
     // 같은 부위의 다른 것으로 바꾸면 지금 것이 사라진다고 알린다
     expect(option(done, 0, 'mind_recoil').changes.at(-1)).toEqual({ label: '신경 방벽', from: '있음', to: '사라진다' });

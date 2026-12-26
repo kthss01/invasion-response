@@ -64,16 +64,16 @@ describe('개량 공방 규칙 (06 6.2)', () => {
     expect(err(startFoundry(ready(), 'nope'))).toBe('unknown_item');
   });
 
-  it('시작하면 자금(기본 일수 × 10)과 재료를 내고, 기간은 기술자 보정으로 시작 순간 고정한다', () => {
+  it('시작하면 자금(기본 일수 × 20)과 재료를 내고, 기간은 기술자 보정으로 시작 순간 고정한다', () => {
     const c = ready();
     const def = findFoundryProject('foundry:salvage')!;
-    expect(foundryDays(c, def)).toBe(6); // 6 × (1 − 0.02 × 5) = 5.4 → 올림 6
-    expect(foundryDays(c, def, 40)).toBe(3); // 기술자 보정 하한 50%
+    expect(foundryDays(c, def)).toBe(3); // 3 × (1 − 0.02 × 5) = 2.7 → 올림 3
+    expect(foundryDays(c, def, 40)).toBe(2); // 기술자 보정 하한 50%, 올림
     const r = ok(startFoundry(c, 'foundry:salvage'));
-    expect(r.days).toBe(6);
+    expect(r.days).toBe(3);
     expect(r.campaign.materials.sample).toBe(500 - 60);
     expect(r.campaign.materials.alloy).toBe(500 - 15);
-    expect(r.campaign.foundry.active).toEqual([{ id: 'foundry:salvage', days: 6, daysLeft: 6, paid: { funds: 60, items: { alloy: 15 } } }]);
+    expect(r.campaign.foundry.active).toEqual([{ id: 'foundry:salvage', days: 3, daysLeft: 3, paid: { funds: 60, items: { alloy: 15 } } }]);
     expect(err(startFoundry(r.campaign, 'foundry:salvage'))).toBe('already_queued');
     // 동시 진행 제한 없음
     expect(startFoundry(r.campaign, 'foundry:scope-plus').ok).toBe(true);
@@ -83,7 +83,7 @@ describe('개량 공방 규칙 (06 6.2)', () => {
     let c = ready();
     expect(launchMods(c)).toBeUndefined();
     c = ok(startFoundry(c, 'foundry:salvage')).campaign;
-    c = ok(passDays(c, 5)).campaign;
+    c = ok(passDays(c, 2)).campaign;
     expect(c.foundry.active[0].daysLeft).toBe(1);
     const r = ok(passDays(c, 1));
     expect(r.foundryCompleted).toEqual(['foundry:salvage']);
@@ -114,7 +114,7 @@ describe('개량 공방 규칙 (06 6.2)', () => {
       if (cell.facility === 'foundry') delete cell.facility;
     });
     c = ok(passDays(c, 10)).campaign;
-    expect(c.foundry.active[0].daysLeft).toBe(6);
+    expect(c.foundry.active[0].daysLeft).toBe(3);
     expect(foundryMods(c)).toEqual({});
     expect(listFoundry(c).find((v) => v.def.id === 'foundry:salvage')).toMatchObject({ status: 'active', paused: true });
     expect(listFoundry(c).find((v) => v.def.id === 'foundry:mag-feed')).toMatchObject({ status: 'done', effectOn: false });

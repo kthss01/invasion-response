@@ -93,7 +93,7 @@ export function grantFinalPsi(squad: DeployedSoldier[], chapterId: string | unde
  * 감응 시험 [잠정]: 확률(%) = 의지 + willOffset + 떨어진 시험의 몫. 재료는 들지 않고 시간만 쓴다.
  * 명단에 감응병이 아직 없으면 떨어진 시험마다 모두의 확률이 search 만큼 오르고(18 문서 6절), 감응병이 있으면 자기가 떨어진 횟수마다 retry 만큼 오른다
  */
-export const PSI_TEST = { slots: 3, days: 7, willOffset: -25, retry: 8, search: 15, min: 5, max: 70 } as const;
+export const PSI_TEST = { slots: 3, days: 4, willOffset: -25, retry: 8, search: 15, min: 5, max: 70 } as const;
 
 /** 감응 성장 [잠정]: 감응을 쓴 누계 횟수가 이만큼이면 2·3단계. 한 작전에서 1단계는 11~14번, 2단계는 10~20번 쓴다(봇 측정) → 3~4작전, 다시 4~8작전 */
 export const PSI_LEVEL_XP = { 2: 40, 3: 120 } as const;

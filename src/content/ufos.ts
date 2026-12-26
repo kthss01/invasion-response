@@ -102,8 +102,8 @@ export interface InterceptorOrderDef {
 }
 
 export const INTERCEPTOR_ORDERS: Readonly<Record<string, InterceptorOrderDef>> = {
-  interceptor: { hullType: 'interceptor', unlock: null, minEngineers: 5, funds: 60, cost: {}, days: 7 },
-  'interceptor-adv': { hullType: 'interceptor-adv', unlock: 'part:interceptor-adv', minEngineers: 20, funds: 200, cost: { alloy: 40, rare: 20, 'craft:ufo-power': 1, 'craft:ufo-nav': 2 }, days: 10 },
+  interceptor: { hullType: 'interceptor', unlock: null, minEngineers: 5, funds: 60, cost: {}, days: 4 },
+  'interceptor-adv': { hullType: 'interceptor-adv', unlock: 'part:interceptor-adv', minEngineers: 20, funds: 200, cost: { alloy: 40, rare: 20, 'craft:ufo-power': 1, 'craft:ufo-nav': 2 }, days: 6 },
 };
 
 /** 본부 격납고 최대 기체 수, 주문 중 포함 (04 4.3) */

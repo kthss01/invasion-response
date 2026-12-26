@@ -14,6 +14,7 @@ import {
   excavate,
   cellAt,
   facilityEffects,
+  finishJobNow,
   newBaseLayout,
   quoteBuild,
   quoteExcavate,
@@ -115,6 +116,15 @@ export function cancelBaseJob(c: CampaignState, jobId: number): BaseActionResult
 /** 시설 철거 (비용은 돌려받지 않는다) */
 export function dismantleFacility(c: CampaignState, floor: number, col: number): BaseActionResult {
   return applyBaseResult(c, dismantle(c.base, floor, col));
+}
+
+/** 공사 하나를 지금 끝낸다 (복사본에만 호출, 값은 rush.ts 가 받는다) */
+export function finishBaseJobNow(c: CampaignState, jobId: number): BaseEvent[] {
+  const r = finishJobNow(c.base, jobId);
+  c.base = r.layout;
+  adjustKey(c, 'sample', r.refund);
+  syncStaffing(c);
+  return r.events;
 }
 
 // ─── 저장 형식 4 마이그레이션 ─────────────────────────────

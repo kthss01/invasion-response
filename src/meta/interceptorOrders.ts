@@ -80,21 +80,19 @@ export function orderInterceptor(campaign: CampaignState, hullType: string): Met
 /** 하루 진행 (복사본에만). 도착한 기체를 돌려준다 */
 export function advanceInterceptorOrders(c: CampaignState): InterceptorRecord[] {
   if (!c.interceptorOrders?.length) return [];
-  const arrived: InterceptorRecord[] = [];
-  const keep = [];
-  for (const o of c.interceptorOrders) {
-    const daysLeft = o.daysLeft - 1;
-    if (daysLeft > 0) {
-      keep.push({ ...o, daysLeft });
-      continue;
-    }
-    const icpt = newInterceptor(c, o.hullType);
-    c.interceptors.push(icpt);
-    arrived.push(icpt);
-    const spare = c.pilots.filter((p) => p.interceptorId === null).sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready'))[0];
-    if (spare) spare.interceptorId = icpt.id;
-    else c.pilots.push(newPilot(c, icpt.id));
-  }
-  c.interceptorOrders = keep;
-  return arrived;
+  for (const o of c.interceptorOrders) o.daysLeft -= 1;
+  return c.interceptorOrders.filter((o) => o.daysLeft <= 0).flatMap((o) => deliverInterceptor(c, o.id) ?? []);
+}
+
+/** 주문 하나를 격납고에 넣고 파일럿을 태운다 (복사본에만). 하루 진행과 서둘러 끝내기(결정 118)가 함께 쓴다 */
+export function deliverInterceptor(c: CampaignState, orderId: number): InterceptorRecord | null {
+  const o = c.interceptorOrders?.find((x) => x.id === orderId);
+  if (!o) return null;
+  const icpt = newInterceptor(c, o.hullType);
+  c.interceptors.push(icpt);
+  const spare = c.pilots.filter((p) => p.interceptorId === null).sort((a, b) => Number(b.status === 'ready') - Number(a.status === 'ready'))[0];
+  if (spare) spare.interceptorId = icpt.id;
+  else c.pilots.push(newPilot(c, icpt.id));
+  c.interceptorOrders = c.interceptorOrders!.filter((x) => x !== o);
+  return icpt;
 }

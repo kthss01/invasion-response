@@ -13,10 +13,11 @@ import type { CampaignState, MetaResult } from './types';
 
 // ─── 속도와 필요 연구량 ─────────────────────────────────
 
-/** 일일 연구량 = 과학자 × (1 + 0.2 × 연구동 + 0.1 × 맞닿은 연구동 쌍) (05 3.2, 04 2.2) */
+/** 일일 연구량 = (과학자 + 앞의 10명까지 한 번 더) × (1 + 0.2 × 연구동 + 0.1 × 맞닿은 연구동 쌍) (05 3.2, 04 2.2) */
 export function researchPointsPerDay(staff: ResearchStaffing): number {
   const bonus = 1 + RESEARCH_RATE.perLab * staff.labs + RESEARCH_RATE.perAdjacentPair * staff.labAdjacency;
-  return roundRp(Math.max(0, staff.scientists) * bonus);
+  const n = Math.max(0, staff.scientists);
+  return roundRp((n + RESEARCH_RATE.leadBonus * Math.min(n, RESEARCH_RATE.leadScientists)) * bonus);
 }
 
 /** 캠페인의 연구 인력: 과학자 수 + 기지의 연구동·인접 쌍 */
@@ -234,6 +235,15 @@ function complete(c: CampaignState, def: ResearchDef): void {
   delete c.research.started[def.id];
   c.research.active = null;
   if (def.grantsCredit) c.research.credits.push(def.grantsCredit);
+}
+
+/** 진행 중인 연구를 지금 끝내고 대기열의 다음 연구를 시작한다 (복사본에만 호출, 결정 118 서둘러 끝내기) */
+export function finishActiveResearch(c: CampaignState): ResearchId[] {
+  const def = c.research.active ? findResearch(c.research.active) : undefined;
+  if (!def) return [];
+  complete(c, def);
+  autoStart(c);
+  return [def.id];
 }
 
 /**

@@ -120,7 +120,7 @@ export const DEFECTION = {
 export const SATELLITE = {
   cost: 100,
   minEngineers: 5,
-  buildDays: 12,
+  buildDays: 6,
   /** 발사 후 가동까지 */
   onlineDays: 2,
   /**

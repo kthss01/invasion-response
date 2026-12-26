@@ -231,7 +231,7 @@ describe('저장 형식 17', () => {
     const c = camp(8, false);
     c.roster[1].enhance = { genes: { eyes: 'far_eye' }, psi: { gifted: true, tests: 1, level: 2, xp: 40, picks: [] } };
     c.roster[2].status = 'enhancing';
-    c.enhanceJobs = [{ soldierId: c.roster[2].id, kind: 'psi', days: 10, daysLeft: 4, paid: {} }];
+    c.enhanceJobs = [{ soldierId: c.roster[2].id, kind: 'psi', days: 4, daysLeft: 2, paid: {} }];
     const strip = (version: number) => {
       const old = JSON.parse(serializeSave(c, NOW));
       old.schemaVersion = version;

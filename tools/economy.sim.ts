@@ -61,6 +61,8 @@ import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
 import { craftableItems } from '../src/meta/equipment';
 import { WOUND, nextStoryMission } from '../src/meta/missions';
 import { alienStage } from '../src/meta/air';
+import { researchRate } from '../src/meta/research';
+import { rushFinish, rushQuote, type RushTarget } from '../src/meta';
 import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/meta/strategy';
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
@@ -238,6 +240,8 @@ interface Snapshot {
   unlocks: Record<string, number>;
   kia: number;
   roster: number;
+  /** 지금까지 끝난 시설 · 굴착 · 연구, 서둘러 끝낸 횟수, 공사가 없던 날 · 연구가 없던 날 */
+  pace: { built: number; dug: number; researched: number; rushed: number; idleBuild: number; idleLab: number; scientists: number; rate: number };
 }
 
 /**
@@ -293,6 +297,11 @@ interface Run {
   unlockDay: Record<string, number>;
   /** 전사 누계 */
   kia: number;
+  rushed: number;
+  idleBuild: number;
+  idleLab: number;
+  /** 놀고 있는지 센 마지막 날 */
+  idleDay: number;
 }
 
 function trackUnlocks(r: Run): void {
@@ -378,6 +387,8 @@ function tryBuild(r: Run, id: FacilityId): boolean {
       if (q.shortages.some((x) => x.kind === 'funds')) r.blockedCraft.add(`시설:${id}`);
     }
   }
+  // 지을 칸이 이미 비어 있으면 더 파지 않는다 (자금만 모자란 때)
+  if (c.base.cells.some((x) => x.excavated && !x.facility && x.col !== SHAFT_COL && !c.base.jobs.some((j) => j.floor === x.floor && j.col === x.col))) return false;
   if (digAt && !c.base.jobs.some((j) => j.kind === 'excavate')) {
     const before = have(c);
     const res = excavateCell(c, digAt[0], digAt[1]);
@@ -416,6 +427,58 @@ function openNextFloor(r: Run): boolean {
     }
   }
   return false;
+}
+
+/** 건설 정책 (결정 118): gate = 스토리 관문과 장교 훈련 시설만, free = 자금이 남으면 도움이 되는 시설도 차례로 짓는다 (사람에 가깝다) */
+const BUILD_POLICY = process.env.BUILD ?? 'gate';
+const FREE_BUILDS: readonly FacilityId[] = ['lab', 'uplink', 'workshop', 'foundry', 'lab', 'gene-lab', 'workshop', 'uplink', 'mech-lab', 'psi-lab', 'lab'];
+
+function buildFree(r: Run): void {
+  if (BUILD_POLICY !== 'free' || r.c.base.jobs.length > 0) return;
+  const left = new Map<FacilityId, number>();
+  for (const x of r.c.base.cells) if (x.facility) left.set(x.facility, (left.get(x.facility) ?? 0) + 1);
+  for (const f of FREE_BUILDS) {
+    const n = left.get(f) ?? 0;
+    if (n > 0) {
+      left.set(f, n - 1);
+      continue;
+    }
+    const q = quoteBuildFacility(r.c, 1, 0, f);
+    if (q.shortages.some((x) => x.kind === 'research' || x.kind === 'scientists' || x.kind === 'engineers' || x.kind === 'material')) continue;
+    if (r.c.materials.sample < q.funds + 40) return;
+    if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
+    else tryBuild(r, f);
+    return;
+  }
+}
+
+/** 서둘러 끝내기 (결정 118): RUSH=숫자면 내고도 그만큼 남을 때마다 진행 중인 공사와 연구를 바로 끝낸다 (돈을 다 여기에 쓰는 사람) */
+const RUSH_KEEP = process.env.RUSH === undefined ? null : Number(process.env.RUSH);
+
+function rushAll(r: Run): boolean {
+  if (RUSH_KEEP === null) return false;
+  const targets: RushTarget[] = [...(r.c.research.active ? [{ kind: 'research' as const, id: r.c.research.active }] : []), ...r.c.base.jobs.map((j) => ({ kind: 'base' as const, id: j.id }))];
+  for (const t of targets) {
+    const q = rushQuote(r.c, t);
+    if (!q || q.after < RUSH_KEEP) continue;
+    const before = have(r.c);
+    const res = rushFinish(r.c, t);
+    if (!res.ok) continue;
+    book(r.ledger, '서둘러 끝내기', before, have(res.campaign));
+    r.c = res.campaign;
+    r.rushed += 1;
+    return true;
+  }
+  return false;
+}
+
+/** 하루에 한 번, 공사나 연구가 비어 있었는지 센다 */
+function countIdle(r: Run): void {
+  if (r.c.day <= r.idleDay) return;
+  const days = r.c.day - r.idleDay;
+  r.idleDay = r.c.day;
+  if (r.c.base.jobs.length === 0) r.idleBuild += days;
+  if (!r.c.research.active) r.idleLab += days;
 }
 
 function gateMissing(c: CampaignState): string {
@@ -520,6 +583,7 @@ function basePhase(r: Run): void {
       } else if (res.error === 'not_enough_materials') r.blockedCraft.add(`squad-size-${up.size}`);
     }
   }
+  buildFree(r);
   c = r.c;
   // 장비: 분대원마다 방어구 → 소형 장비. 다음 연구(대기 중인 첫 연구)의 재료는 남긴다. 영입은 무료라 모집비는 남기지 않는다
   const reserve = 0;
@@ -573,6 +637,8 @@ function basePhase(r: Run): void {
     }
   }
   r.c = c;
+  // 서두른 만큼 새 일이 바로 시작되므로 다시 정한다
+  if (rushAll(r)) basePhase(r);
 }
 
 const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, debris: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
@@ -699,6 +765,16 @@ function snapshot(r: Run, label: string): Snapshot {
     unlocks: { ...r.unlockDay },
     kia: r.kia,
     roster: r.c.roster.length,
+    pace: {
+      built: r.c.base.cells.filter((x) => x.facility).length,
+      dug: r.c.base.cells.filter((x) => x.excavated).length,
+      researched: r.c.research.done.length,
+      rushed: r.rushed,
+      idleBuild: r.idleBuild,
+      idleLab: r.idleLab,
+      scientists: r.c.staffing.scientists,
+      rate: researchRate(r.c),
+    },
     stage: alienStage(r.c),
     threat: r.lastThreat,
     panic: r.c.strategy.regions.reduce((a, x) => a + x.panic, 0) / r.c.strategy.regions.length,
@@ -724,6 +800,10 @@ function runCampaign(seed: number): Snapshot[] {
     coreCarry: 0,
     unlockDay: {},
     kia: 0,
+    rushed: 0,
+    idleBuild: 0,
+    idleLab: 0,
+    idleDay: 0,
   };
   const snaps: Snapshot[] = [];
   const dayTaken = new Set<number>();
@@ -741,6 +821,7 @@ function runCampaign(seed: number): Snapshot[] {
   basePhase(r);
   while (r.missions < MISSIONS && r.c.day < MAX_DAY && guard++ < 3000) {
     trackUnlocks(r);
+    countIdle(r);
     // 작전이 있으면 출격, 없으면 하루 감시
     const offer = pickMission(r.c, storyFrom);
     const ids = squadIds(r.c);
@@ -896,6 +977,20 @@ it('자원 경제 측정', () => {
     const median = got.length * 2 >= finals.length ? got[Math.ceil(finals.length / 2) - 1] : undefined;
     rows.push(`- ${id}: ${days.map((d) => d ?? '-').join(' ')} (해금 ${got.length}/${finals.length}, 중앙값 ${median ?? '-'}일, 마지막 날짜 ${finals.map((f) => f.day).join(' ')})`);
   }
+  // 한 달의 속도 (결정 118): 작전 몇 번 사이에 공사와 연구가 몇 개 끝나는가
+  rows.push('', `## 한 달의 속도 (건설 정책 ${BUILD_POLICY})`, '', '| 달 | 작전 | 끝난 시설 | 끝난 굴착 | 끝난 연구 | 스토리 | 남은 자금 | 공사 없는 날 | 연구 없는 날 | 서두름 | 과학자 | 하루 연구량 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  DAY_SNAPS.forEach((d, i) => {
+    const at = (day: number): Snapshot[] => all.map((a) => a.find((x) => x.label === `${day}일`)).filter((x): x is Snapshot => !!x);
+    const now = at(d);
+    const prev = i > 0 ? at(DAY_SNAPS[i - 1]) : [];
+    if (now.length === 0) return;
+    const mean = (xs: Snapshot[], f: (x: Snapshot) => number): number => (xs.length ? xs.reduce((a, x) => a + f(x), 0) / xs.length : 0);
+    // 첫 달은 시작할 때 있던 칸을 뺀다
+    const start = newCampaign(SEED0).base.cells;
+    const base = { built: start.filter((x) => x.facility).length, dug: start.filter((x) => x.excavated).length };
+    const diff = (f: (x: Snapshot) => number, first = 0): string => (mean(now, f) - (prev.length ? mean(prev, f) : first)).toFixed(1);
+    rows.push(`| ~${d}일 | ${diff((x) => x.missions)} | ${diff((x) => x.pace.built, base.built)} | ${diff((x) => x.pace.dug, base.dug)} | ${diff((x) => x.pace.researched)} | ${mean(now, (x) => x.story).toFixed(1)}장 | ${mean(now, (x) => x.have.sample).toFixed(0)} | ${diff((x) => x.pace.idleBuild)} | ${diff((x) => x.pace.idleLab)} | ${diff((x) => x.pace.rushed)} | ${mean(now, (x) => x.pace.scientists).toFixed(1)} | ${mean(now, (x) => x.pace.rate).toFixed(0)} |`);
+  });
   for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), ...DAY_SNAPS.map((d) => `${d}일`)]) {
     const snaps = all.map((a) => a.find((x) => x.label === label)).filter((x): x is Snapshot => !!x);
     if (snaps.length === 0) continue;
