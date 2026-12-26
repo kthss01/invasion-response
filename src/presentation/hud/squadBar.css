@@ -91,6 +91,14 @@ body:has(.hud:not(.hidden) > .squad-bar:not(.hidden)) .op-objective {
   overflow: hidden;
 }
 
+/* 새 행동의 번쩍임 (squadBar.ts flashCard). opacity 대신 배경색만 바꾼다 */
+.sb-por::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
 .sb-por canvas {
   display: block;
   width: 100%;

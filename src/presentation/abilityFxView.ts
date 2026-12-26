@@ -1,7 +1,7 @@
 // 분대 능력 효과 표시 (07 능력, 시뮬레이션 state.squadFx·Enemy.fx). 읽기 전용이며 판정과 무관하다.
 // 애니메이션은 시뮬레이션 시간(at)을 써서 일시정지 중에는 멈춘다. 좌표는 픽셀 격자(PIXEL.wuPerPx)에 맞춘다.
 // - drawFieldFxUnder: 불길 바닥(그을음·불꽃 혀), 병과가 깔아 둔 것(저지선·조명탄·폭약, kitView.ts). 적·대원보다 아래
-// - drawEnemyStatusFx: 적 상태(감속 고리·부식 방울·표적 꺾쇠). 적 위
+// - drawEnemyStatusFx: 불길의 테두리(무리에 덮이지 않게 한 번 더), 적 상태(감속 고리·부식 방울·표적 꺾쇠). 적 위
 // - drawFieldFxOver: 연막 구름, 드론과 어깨 포탑(kitView.ts), 전투 처치 가속 잔상. 대원 위
 import { ABILITY_FX, PIXEL } from '../content/visuals';
 import type { Enemy, RunState } from '../simulation/state';
@@ -150,7 +150,26 @@ function enemyFx(ctx: CanvasRenderingContext2D, e: Enemy, at: number): void {
   }
 }
 
+/** 불길의 테두리: 무리 위에 성긴 불씨 점으로 한 번 더 두른다 */
+function drawFireEdges(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: (x: number, y: number, m: number) => boolean): void {
+  for (const z of state.squadFx.fires) {
+    if (!inView(z.x, z.y, z.radius)) continue;
+    ctx.globalAlpha = 0.9 * Math.min(1, z.left / ABILITY_FX.fadeSec);
+    const n = Math.max(10, Math.round(z.radius / 7));
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2 + at * 0.6;
+      const [x, y] = [snap(z.x + Math.cos(a) * z.radius), snap(z.y + Math.sin(a) * z.radius)];
+      ctx.fillStyle = '#1a0c06';
+      ctx.fillRect(x - PX, y - PX, PX * 4, PX * 3);
+      ctx.fillStyle = k % 2 ? ABILITY_FX.fire.core : ABILITY_FX.fire.edge;
+      ctx.fillRect(x, y, PX * 2, PX);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawEnemyStatusFx(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: (x: number, y: number, m: number) => boolean): void {
+  if (state.squadFx.fires.length > 0) drawFireEdges(ctx, state, at, inView);
   for (const e of state.enemies) {
     if (!e.fx || !e.alive) continue;
     if (!inView(e.x, e.y, e.radius + 20)) continue;

@@ -1,7 +1,7 @@
 // 병과가 전장에 세우고 띄우는 것의 그림 (19 문서 2.3절, simulation/classActs.ts·turrets.ts·medicDrones.ts 의 state.acts).
 // 상태를 읽기만 한다. 애니메이션은 시뮬레이션 시간이라 정지 중에는 멈춘다. 그라데이션·filter·shadowBlur 를 쓰지 않는다.
-// - 바닥(drawUnder, 적 아래): 조명탄의 빛 원, 저지선, 늦은 폭발의 예고, 폭약·지뢰, 드론 그림자
-// - 적 위·대원 아래(drawMid): 탄약 상자, 포탑, 포탄과 예광, 폭약의 부채꼴 불길
+// - 바닥(drawUnder, 적 아래): 조명탄의 빛, 저지선 안쪽의 옅은 띠, 드론 그림자
+// - 적 위·대원 아래(drawMid): 조명탄의 테, 저지선, 늦은 폭발의 예고, 폭약·지뢰 (무리에 덮이지 않게), 탄약 상자, 포탑, 포탄과 예광, 폭약의 부채꼴 불길
 // - 대원 위(drawOver): 어깨 포탑, 드론과 치료 줄기, 머리 위에서 떨어지는 탄
 // 기술병의 것은 보라, 의무병의 드론은 하늘색 몸에 초록 십자(회복)다. 빨강과 노랑은 적의 예고에 남겨 둔다.
 import { PIXEL } from '../content/visuals';
@@ -12,6 +12,7 @@ import type { AmmoCrate, Charge, Turret } from '../simulation/turrets';
 import { drawDisc } from './fx/bake';
 import { snapPx, type FxKit } from './fx/kit';
 import { fxRange } from './fx/rand';
+import { drawBeacon } from './fx/skillShow';
 import { visualSettings } from './visualSettings';
 
 const PX = PIXEL.wuPerPx;
@@ -263,10 +264,8 @@ export class KitFx {
     const f = state.acts;
     if (!f) return;
     const calm = visualSettings().reduceMotion;
-    for (const z of f.flares) if (inView(z.x, z.y, z.radius)) drawFlare(ctx, z, calm ? 0 : at);
-    for (const l of f.lines) if (inView(l.x, l.y, l.half)) drawHoldLine(ctx, state, l, at);
-    for (const b of f.late) if (inView(b.x, b.y, b.spec.radius)) drawLateGround(ctx, b, at);
-    for (const m of f.charges) if (inView(m.x, m.y, 30)) drawCharge(ctx, m, at);
+    for (const z of f.flares) if (inView(z.x, z.y, z.radius)) drawFlareLight(ctx, z, calm ? 0 : at);
+    for (const l of f.lines) if (inView(l.x, l.y, l.half)) drawHoldBand(ctx, state, l, at);
     // 드론 그림자: 높이 떠 있다는 표시
     ctx.globalAlpha = 0.32;
     for (const d of f.drones) if (inView(d.x, d.y, 20)) drawDisc(ctx, '#05080c', d.x, d.y + 4, 7);
@@ -279,6 +278,13 @@ export class KitFx {
     const f = state.acts;
     const at = state.time;
     const inView: InView = (x, y, m) => this.kit.visible(x, y, m);
+    if (f) {
+      const calm = visualSettings().reduceMotion;
+      for (const z of f.flares) if (inView(z.x, z.y, z.radius)) drawFlare(ctx, z, calm ? 0 : at);
+      for (const l of f.lines) if (inView(l.x, l.y, l.half)) drawHoldLine(ctx, l, at);
+      for (const b of f.late) if (inView(b.x, b.y, b.spec.radius)) drawLateGround(ctx, b, at);
+      for (const m of f.charges) if (inView(m.x, m.y, 30)) drawCharge(ctx, m, at);
+    }
     for (const fan of this.fans) drawFan(ctx, fan);
     if (f) {
       for (const b of f.crates) if (inView(b.x, b.y, 30)) drawCrate(ctx, state, b, at);
@@ -395,6 +401,8 @@ export class KitFx {
       ctx.fillRect(snapPx(o.x) - PX * 3, snapPx(cy) - PX, PX * 6, PX * 2);
       ctx.fillRect(snapPx(o.x) - PX, snapPx(cy) - PX * 3, PX * 2, PX * 6);
     }
+    // 무리의 머리 사이에서 도드라지게 하는 받침
+    drawBeacon(ctx, x, y, d.slot > 0 ? 'fight' : 'medic', at, calm);
     // 몸: 0번은 초록 십자(의무), 나머지는 빨간 눈(전투)
     const fold = Math.floor(at * 20 + d.slot) % 2 === 1;
     const fight = d.slot > 0;
@@ -419,6 +427,7 @@ export class KitFx {
 function drawTurret(ctx: Ctx, state: RunState, t: Turret, at: number): void {
   const heavy = t.kind === 'heavy';
   const dim = blinkOff(t.left, at);
+  drawBeacon(ctx, t.x, t.y, heavy ? 'heavy' : 'turret', at, visualSettings().reduceMotion);
   if (dim) ctx.globalAlpha = 0.45;
   // 반동: 쏜 직후 포신이 뒤로 물러났다 돌아온다
   const kick = t.shotAge < 0.12 ? Math.round((1 - t.shotAge / 0.12) * (heavy ? 3 : 2)) : 0;
@@ -557,15 +566,17 @@ function drawFan(ctx: Ctx, f: Fan): void {
 
 // ─── 보병: 저지선 ───
 
-function drawHoldLine(ctx: Ctx, state: RunState, l: HoldLine, at: number): void {
+/** 처음 0.25초 동안 가운데에서 양 끝으로 그어진다 */
+const holdHalf = (l: HoldLine): number => l.half * Math.min(1, (l.total - l.left) / 0.25);
+
+/** 넘어오면 맞는 띠: 적 아래에 까는 옅은 면 */
+function drawHoldBand(ctx: Ctx, state: RunState, l: HoldLine, at: number): void {
   if (blinkOff(l.left, at, 1)) return;
-  // 처음 0.25초 동안 가운데에서 양 끝으로 그어진다
-  const grow = Math.min(1, (l.total - l.left) / 0.25);
-  const half = l.half * grow;
+  const half = holdHalf(l);
   const depth = state.balance.acts.holdLine.depth;
   const [ax, ay, bx, by] = [l.x - l.ux * half, l.y - l.uy * half, l.x + l.ux * half, l.y + l.uy * half];
   // 넘어오면 맞는 띠: 선 안쪽(분대 쪽)의 옅은 면
-  ctx.fillStyle = 'rgba(200, 212, 106, 0.1)';
+  ctx.fillStyle = 'rgba(200, 212, 106, 0.14)';
   ctx.beginPath();
   ctx.moveTo(ax, ay);
   ctx.lineTo(bx, by);
@@ -573,6 +584,13 @@ function drawHoldLine(ctx: Ctx, state: RunState, l: HoldLine, at: number): void 
   ctx.lineTo(ax - l.nx * depth, ay - l.ny * depth);
   ctx.closePath();
   ctx.fill();
+}
+
+/** 저지선: 무리 위에 긋는 선과 말뚝 */
+function drawHoldLine(ctx: Ctx, l: HoldLine, at: number): void {
+  if (blinkOff(l.left, at, 1)) return;
+  const half = holdHalf(l);
+  const [ax, ay, bx, by] = [l.x - l.ux * half, l.y - l.uy * half, l.x + l.ux * half, l.y + l.uy * half];
   ctx.lineCap = 'butt';
   ctx.beginPath();
   ctx.moveTo(ax, ay);
@@ -601,15 +619,24 @@ function drawHoldLine(ctx: Ctx, state: RunState, l: HoldLine, at: number): void 
 
 // ─── 저격병: 조명탄 ───
 
-function drawFlare(ctx: Ctx, z: FlareZone, at: number): void {
-  const fade = Math.min(1, z.left / 0.8) * Math.min(1, (z.total - z.left) / 0.2);
+const flareFade = (z: FlareZone): number => Math.min(1, z.left / 0.8) * Math.min(1, (z.total - z.left) / 0.2);
+
+/** 빛 원: 적 아래의 바닥이 환해진다 */
+function drawFlareLight(ctx: Ctx, z: FlareZone, at: number): void {
+  const fade = flareFade(z);
   const flick = Math.floor(at * 12) % 3;
-  // 빛 원: 바닥이 환해지고 가장자리는 점선
   ctx.globalAlpha = (0.1 + flick * 0.012) * fade;
   drawDisc(ctx, '#f2ffe8', z.x, z.y, z.radius);
   ctx.globalAlpha = 0.14 * fade;
   drawDisc(ctx, '#ffffff', z.x, z.y, z.radius * 0.45);
-  ctx.globalAlpha = 0.8 * fade;
+  ctx.globalAlpha = 1;
+}
+
+/** 무리 위: 빛의 점선 테와 가운데에서 타는 조명탄 */
+function drawFlare(ctx: Ctx, z: FlareZone, at: number): void {
+  const fade = flareFade(z);
+  const flick = Math.floor(at * 12) % 3;
+  ctx.globalAlpha = 0.95 * fade;
   ctx.fillStyle = '#d6ffe0';
   dots(ctx, z.x, z.y, z.radius, Math.round(z.radius / 5), at * 0.15);
   // 가운데에서 타는 조명탄과 네 갈래 빛살

@@ -5,7 +5,8 @@
 //   저격 = 가늘고 긴 직선 하나 (연두와 흰색)              의무 = 십자와 드론 (하늘색, 회복은 초록)
 //   기술 = 세워 둔 것들 (보라). 포탑·폭약·드론처럼 전장에 남는 것은 kitView.ts 가 그린다.
 // 색은 병과 색에 흰색을 더해 쓰고, 빨강(위험)과 노랑(주의·목표)은 적의 예고에 남겨 둔다.
-// 그리는 순서: drawGround(적 아래) → drawMid(적 위, 대원 아래) → drawOver(대원 위, abilityFxView 가 부른다).
+// 그리는 순서: drawGround(적 아래의 옅은 면) → drawMid(적 위, 대원 아래. 바닥 효과의 테두리도 여기서) → drawBursts(대원 바로 아래) → drawOver(대원 위, abilityFxView 가 부른다).
+// 새 행동(2·4·6·7계급)이 나가면 번쩍임, 큰 표식, 초상화 카드의 번쩍임이 함께 나온다 (19 문서 10절). 그림은 skillShow.ts, 신호는 act().
 import { abilityName } from '../../content/cellText';
 import { findAbility } from '../../content/classes';
 import { CLASS_COLORS, PIXEL } from '../../content/visuals';
@@ -17,6 +18,8 @@ import type { Callouts } from './callout';
 import { snapPx, type FxKit } from './kit';
 import { fxRand, fxRange } from './rand';
 import { fxLimits } from './settings';
+import { noteSkillAct } from './skillPulse';
+import { drawSkillBurst, type ShowClass } from './skillShow';
 
 const PX = PIXEL.wuPerPx;
 const TAU = Math.PI * 2;
@@ -107,7 +110,7 @@ export const CLASS_SHOW: Record<string, ClassShow> = {
   sniper_close_guard: show(1, '저격병 발밑의 짧은 고리와 곧바로 나가는 줄'),
   sniper_pierce: show(0, '줄이 적을 뚫고 끝까지 이어지고 뚫은 자리마다 고리'),
   sniper_stagger: show(0, '맞은 자리에서 퍼지는 얕은 파문 두 겹, 멈춘 적 머리의 별'),
-  sniper_finisher: show(0, '약해진 큰 적에게 박히는 흰 줄과 조여드는 십자'),
+  sniper_finisher: show(1, '약해진 큰 적에게 박히는 흰 줄과 조여드는 십자'),
   sniper_flare: show(1, '포물선으로 날아가는 흰 불씨, 바닥의 환한 빛 원과 점선 테'),
   sniper_execute: show(0, '쓰러진 적마다 남는 작은 십자'),
   sniper_twin_shot: show(0, '나란한 두 줄'),
@@ -144,6 +147,18 @@ export const CLASS_SHOW: Record<string, ClassShow> = {
   engineer_walking_turret: show(0, '포탑이 네 다리로 걸어 분대를 따라온다'),
   engineer_minefield: show(0, '지나온 자리에 남는 작은 지뢰와 깜박이는 등'),
 };
+
+/** 새 행동이 생기는 계급 (19 문서 2.1절). 3·5계급은 이미 가진 행동의 모양이나 수치를 바꾼다 */
+const ACT_RANKS: readonly number[] = [2, 4, 6, 7];
+
+/** 나가는 순간을 크게 알리는 새 행동인가. 늘 켜져 있거나 수치만 바꾸는 능력(CLASS_SHOW 등급 0)은 조용히 둔다 */
+export function isNewAct(id: string): boolean {
+  const def = findAbility(id);
+  return !!def && ACT_RANKS.includes(def.rank) && (CLASS_SHOW[id]?.rank ?? 0) > 0;
+}
+
+/** 번쩍임의 길이와, 같은 대원의 같은 행동을 다시 크게 알리기까지의 간격(초) [잠정] */
+export const SKILL_SHOW = { burstSec: 0.55, gap: 4 } as const;
 
 /** 총 쏘는 모습을 바꾸는 능력 (weaponFx 가 탄 줄기와 총구 파면에 쓴다) */
 export interface ShotStyle {
@@ -197,6 +212,10 @@ interface Spot extends Timed {
 }
 interface OnSoldier extends Timed {
   index: number;
+}
+/** 새 행동이 나간 순간의 번쩍임 */
+interface Burst extends OnSoldier {
+  classId: ShowClass;
 }
 interface Wrap extends OnSoldier {
   double: boolean;
@@ -341,6 +360,7 @@ export class ClassFx {
   private readonly calms: OnSoldier[] = [];
   private readonly belts: OnSoldier[] = [];
   private readonly rises: Spot[] = [];
+  private readonly bursts: Burst[] = [];
   /** 탄막과 집중 사격의 사거리 (대원 index → wu) */
   private readonly sweepR = new Map<number, number>();
   /** 날아가는 로켓·미사일·유탄 → 쏜 자리와 지나온 길 */
@@ -371,7 +391,7 @@ export class ClassFx {
   ) {}
 
   private lists(): Timed[][] {
-    return [this.lines, this.marks, this.stops, this.locks, this.brackets, this.wraps, this.flyers, this.lights, this.holds, this.wedges, this.bolts, this.links, this.zones, this.arcs, this.calms, this.belts, this.rises, this.wakes];
+    return [this.lines, this.marks, this.stops, this.locks, this.brackets, this.wraps, this.flyers, this.lights, this.holds, this.wedges, this.bolts, this.links, this.zones, this.arcs, this.calms, this.belts, this.rises, this.wakes, this.bursts];
   }
 
   clear(): void {
@@ -396,10 +416,28 @@ export class ClassFx {
     const sh = CLASS_SHOW[id];
     const def = findAbility(id);
     if (!sh || !def || sh.rank === 0 || this.rest.has(id)) return;
+    if (isNewAct(id)) {
+      this.act(id, index, def.classId as ShowClass, sh);
+      return;
+    }
     const ok = this.callouts.push({ key: id, rank: sh.rank, text: abilityName(id), icon: def.icon, color: CLASS_COLORS[def.classId].accent, index });
     if (!ok) return;
     if (sh.gap) this.rest.set(id, sh.gap);
     this.count(`say:${id}`);
+  }
+
+  /** 새 행동: 대원 둘레의 번쩍임, 큰 표식, 초상화 카드의 번쩍임을 함께 낸다. 자주 나가는 행동(엄호 경계, 수호)은 간격을 두고 알린다 */
+  private act(id: string, index: number, classId: ShowClass, sh: ClassShow): void {
+    const key = `${id}:${index}`;
+    if (this.rest.has(key)) return;
+    this.rest.set(key, SKILL_SHOW.gap);
+    if (sh.gap) this.rest.set(id, sh.gap);
+    for (const b of this.bursts) if (b.index === index) b.life = 0; // 같은 대원의 앞선 번쩍임은 거둔다
+    push(this.bursts, { index, classId, life: SKILL_SHOW.burstSec, max: SKILL_SHOW.burstSec }, 8);
+    noteSkillAct(index);
+    this.count(`act:${id}`);
+    const said = this.callouts.push({ key, rank: sh.rank === 2 ? 2 : 1, text: sh.rank === 2 ? abilityName(id) : undefined, icon: findAbility(id)?.icon, color: HEX[classId], index, emblem: classId });
+    if (said) this.count(`say:${id}`);
   }
 
   /** 이벤트 하나. 한 묶음이 끝나면 endBatch 를 부른다 */
@@ -769,46 +807,59 @@ export class ClassFx {
     this.fires = fires.length;
   }
 
-  /** 적 아래: 광란 사격의 열기, 훑는 부채꼴, 거치 자국, 전방위 사격의 도는 쐐기, 감시 구역과 사선 엄호의 원 */
+  /** 적 아래: 훑는 부채꼴과 전방위 사격의 옅은 면, 거치 자국. 테두리는 drawEdges 가 무리 위에 그린다 */
   drawGround(ctx: CanvasRenderingContext2D, state: RunState): void {
+    this.drawFloor(ctx, state, false);
+  }
+
+  /** 적 위: 바닥 효과의 테두리와 지금 향하는 줄, 광란 사격의 열기, 숨 멎기의 발밑 테, 감시 구역과 사선 엄호의 원 */
+  private drawEdges(ctx: CanvasRenderingContext2D, state: RunState): void {
     const at = state.time;
     const still = visualSettings().reduceMotion;
-    const fort = (state.acts?.fortLeft ?? 0) > 0;
     for (const z of this.zones) drawWatch(ctx, state.player.x, state.player.y, z, still ? 0 : at);
     for (const l of this.links) {
       const o = state.squad[l.ally];
       if (o?.state === 'active' && this.kit.visible(o.x, o.y, l.radius)) drawCoverRing(ctx, o, l, still ? 0 : at);
     }
+    this.drawFloor(ctx, state, true);
+  }
+
+  private drawFloor(ctx: CanvasRenderingContext2D, state: RunState, edge: boolean): void {
+    const at = state.time;
+    const fort = (state.acts?.fortLeft ?? 0) > 0;
     for (const s of state.squad) {
       if (s.state !== 'active' || !this.kit.visible(s.x, s.y, 0)) continue;
       const fired = state.tick - s.firedTick < 14;
       // 요새: 모두가 거치한 듯 쏜다
-      if (fired && !s.mech && (fort || (s.weapon === 'mg' && s.abilities.includes('heavy_braced')))) drawBipod(ctx, s);
+      if (!edge && fired && !s.mech && (fort || (s.weapon === 'mg' && s.abilities.includes('heavy_braced')))) drawBipod(ctx, s);
       if (s.abilityStates.length === 0) continue;
-      if (hot(s)) drawHeat(ctx, s, at);
+      if (edge && hot(s)) drawHeat(ctx, s, at);
       const a = sweepAngle(state, s);
       if (a !== null && s.fx.sweep !== undefined) {
         const focus = sweepAbility(s) === 'infantry_focus_fire';
         const arc = focus ? state.balance.acts.focus.arc : state.balance.abilityFx.suppress.arc;
         const rgb = focus ? RGB.infantry : RGB.heavy;
-        this.drawFan(ctx, s, s.fx.sweep, a, arc, rgb);
-        if (!focus && s.abilities.includes('heavy_twin_sweep')) this.drawFan(ctx, s, s.fx.sweep + Math.PI, a + Math.PI, arc, rgb); // 겹탄막: 등 뒤로도
+        this.drawFan(ctx, s, s.fx.sweep, a, arc, rgb, edge);
+        if (!focus && s.abilities.includes('heavy_twin_sweep')) this.drawFan(ctx, s, s.fx.sweep + Math.PI, a + Math.PI, arc, rgb, edge); // 겹탄막: 등 뒤로도
       }
       const ring = s.fx.volleys?.find((v) => v.id === 'heavy_ring_fire');
-      if (ring) drawRingFire(ctx, s, state.balance.acts.ringFire, ring.angle + (1 - ring.left / ring.total) * TAU * state.balance.acts.ringFire.turns);
-      if (this.calms.some((c) => c.index === s.index)) drawCalmFeet(ctx, s);
+      if (ring) drawRingFire(ctx, s, state.balance.acts.ringFire, ring.angle + (1 - ring.left / ring.total) * TAU * state.balance.acts.ringFire.turns, edge);
+      if (edge && this.calms.some((c) => c.index === s.index)) drawCalmFeet(ctx, s);
     }
   }
 
   /** 탄막·집중 사격: 훑는 부채꼴의 옅은 바닥과 가장자리 점선, 지금 총구가 향하는 줄 */
-  private drawFan(ctx: CanvasRenderingContext2D, s: Soldier, mid: number, now: number, arc: number, rgb: string): void {
+  private drawFan(ctx: CanvasRenderingContext2D, s: Soldier, mid: number, now: number, arc: number, rgb: string, edge: boolean): void {
     const R = Math.min(440, this.sweepR.get(s.index) ?? 380);
-    ctx.fillStyle = `rgba(${rgb}, 0.07)`;
-    ctx.beginPath();
-    ctx.moveTo(s.x, s.y);
-    ctx.arc(s.x, s.y, R, mid - arc, mid + arc);
-    ctx.closePath();
-    ctx.fill();
+    if (!edge) {
+      ctx.fillStyle = `rgba(${rgb}, 0.1)`;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.arc(s.x, s.y, R, mid - arc, mid + arc);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
     // 지금 훑는 줄: 좁고 밝은 쐐기
     ctx.fillStyle = 'rgba(255, 244, 214, 0.16)';
     ctx.beginPath();
@@ -816,10 +867,10 @@ export class ClassFx {
     ctx.arc(s.x, s.y, R, now - 0.05, now + 0.05);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = `rgba(${rgb}, 0.6)`;
-    for (const edge of [mid - arc, mid + arc]) {
-      const cx = Math.cos(edge);
-      const cy = Math.sin(edge);
+    ctx.fillStyle = `rgba(${rgb}, 0.9)`;
+    for (const side of [mid - arc, mid + arc]) {
+      const cx = Math.cos(side);
+      const cy = Math.sin(side);
       for (let d = 40; d < R; d += 18) ctx.fillRect(snapPx(s.x + cx * d), snapPx(s.y + cy * d), PX * 2, PX);
     }
     const n = Math.max(4, Math.round((arc * 2 * R) / 18));
@@ -834,6 +885,7 @@ export class ClassFx {
     const { kit } = this;
     const state = this.state;
     const still = visualSettings().reduceMotion;
+    if (state) this.drawEdges(ctx, state);
     ctx.lineCap = 'butt';
     if (this.wakes.length > 0) drawWakes(ctx, this.wakes);
     for (const w of this.wedges) if (kit.visible(w.x, w.y, w.reach)) drawWedge(ctx, w);
@@ -879,6 +931,16 @@ export class ClassFx {
       corners(ctx, m.x, m.y, d, d, PX * 3, k < 0.3 ? '#ffffff' : HEX.heavy);
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** 무리 위, 대원 몸 바로 아래: 새 행동이 나간 대원 둘레의 번쩍임 */
+  drawBursts(ctx: CanvasRenderingContext2D, state: RunState): void {
+    if (this.bursts.length === 0) return;
+    const still = visualSettings().reduceMotion;
+    for (const b of this.bursts) {
+      const s = state.squad[b.index];
+      if (s?.state === 'active' && this.kit.visible(s.x, s.y, 80)) drawSkillBurst(ctx, s.x, s.y, s.mech ? 40 : s.radius, b.classId, progress(b), still);
+    }
   }
 
   /** 대원 위: 보호막의 막, 버티기의 꺾쇠, 날아가는 십자, 빛기둥, 조준 눈금, 탄띠, 솟는 불줄기 */
@@ -955,7 +1017,7 @@ export class ClassFx {
   counts() {
     return {
       lines: this.lines.length, marks: this.marks.length + this.stops.length + this.locks.length, brackets: this.brackets.length, wraps: this.wraps.length, flyers: this.flyers.length,
-      lights: this.lights.length, holds: this.holds.length, wedges: this.wedges.length, bolts: this.bolts.length, links: this.links.length, zones: this.zones.length, rockets: this.flights.size,
+      bursts: this.bursts.length, lights: this.lights.length, holds: this.holds.length, wedges: this.wedges.length, bolts: this.bolts.length, links: this.links.length, zones: this.zones.length, rockets: this.flights.size,
     };
   }
 }
@@ -1226,12 +1288,15 @@ function drawBipod(ctx: CanvasRenderingContext2D, s: Soldier): void {
   for (const side of [-1, 1]) ctx.fillRect(snapPx(bx + ux * 11 - uy * side * 14) - PX * 1.5, snapPx(by + uy * 8 + ux * side * 11) - PX, PX * 3, PX * 2);
 }
 
-/** 전방위 사격: 반경의 점선 원과, 지금 총구가 향하는 쪽으로 도는 밝은 쐐기 */
-function drawRingFire(ctx: CanvasRenderingContext2D, s: Soldier, c: { radius: number }, now: number): void {
-  ctx.fillStyle = `rgba(${RGB.heavy}, 0.06)`;
-  ctx.beginPath();
-  ctx.arc(s.x, s.y, c.radius, 0, TAU);
-  ctx.fill();
+/** 전방위 사격: 바닥의 옅은 면(edge = false), 그리고 무리 위의 점선 원과 지금 총구가 향하는 쪽으로 도는 밝은 쐐기 */
+function drawRingFire(ctx: CanvasRenderingContext2D, s: Soldier, c: { radius: number }, now: number, edge: boolean): void {
+  if (!edge) {
+    ctx.fillStyle = `rgba(${RGB.heavy}, 0.1)`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, c.radius, 0, TAU);
+    ctx.fill();
+    return;
+  }
   // 지나온 쪽은 옅게, 지금 쏘는 쪽은 밝게
   for (const [back, alpha] of [[0.9, 0.1], [0.45, 0.16], [0.14, 0.3]] as const) {
     ctx.fillStyle = `rgba(255, 244, 214, ${alpha})`;

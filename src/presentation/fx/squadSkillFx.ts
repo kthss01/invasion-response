@@ -301,6 +301,8 @@ export class SquadSkillFx {
     const size = 11 * PX;
     const half = textWidth(b.text, BANNER_FONT) / 2;
     const cx = x + (img ? size / 2 + 2 : 0);
+    // 지휘 명령과 능력의 이름표가 이 글과 겹치지 않게 자리를 알린다 (이름부터 무전 대사까지)
+    this.callouts.reserve(x, by + 14, Math.max(half * 2 + size + 16, textWidth(b.radio, RADIO_FONT) + 20), 58);
     ctx.globalAlpha = Math.min(1, b.life / 0.25);
     if (img) {
       const pop = t < 0.1 && !calm ? PX : 0; // 나가는 순간 표식이 한 번 부푼다

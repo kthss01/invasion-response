@@ -12,7 +12,7 @@ import type { FxKit } from '../fx/kit';
 import { SquadSkillFx } from '../fx/squadSkillFx';
 import { fxRand } from '../fx/rand';
 import { visualSettings } from '../visualSettings';
-import { crowd } from './crowd';
+import { TACTIC_DIM, crowd } from './crowd';
 import { SupplyFx } from './supplyView';
 import { TacticFx } from './tacticFx';
 import { noteTacticFired } from './tacticPulse';
@@ -102,7 +102,7 @@ export class ShiftFx {
   private readonly squadSkill: SquadSkillFx;
   private readonly command: CommandFx;
 
-  constructor(private readonly kit: FxKit, callouts: Callouts) {
+  constructor(private readonly kit: FxKit, private readonly callouts: Callouts) {
     this.tactic = new TacticFx(kit);
     this.supply = new SupplyFx(kit);
     this.squadSkill = new SquadSkillFx(kit, callouts);
@@ -246,6 +246,16 @@ export class ShiftFx {
     drawIdleShards(ctx, state, state.shift.shards, at, inView);
   }
 
+  /** 적과 탄 위, 대원의 행동(fx/classFx.ts)보다 아래: 지원 화기와 그 폭발 */
+  drawTactics(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+    const shift = state.shift;
+    if (!shift) return;
+    if (shift.tactics.pierce > 0) drawPierceTrails(ctx, state, shift.tactics.pierce, inView);
+    this.tactic.drawMid(ctx, state, at, inView);
+    this.drawBlasts(ctx, inView);
+    this.drawWaves(ctx);
+  }
+
   /** 적과 탄 위, 적 탄·조준 예고와 대원 아래 */
   drawMid(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
     const shift = state.shift;
@@ -254,10 +264,6 @@ export class ShiftFx {
       return;
     }
     this.trackReloads(state);
-    if (shift.tactics.pierce > 0) drawPierceTrails(ctx, state, shift.tactics.pierce, inView);
-    this.tactic.drawMid(ctx, state, at, inView);
-    this.drawBlasts(ctx, inView);
-    this.drawWaves(ctx);
     this.supply.drawMid(ctx, state, at, inView);
     if (this.level) this.drawPillars(ctx, state, 1 - Math.min(LEVEL_SEC, this.level.life) / LEVEL_SEC, SHIFT_BLUE.rgb);
     if (this.combo) this.drawPillars(ctx, state, 1 - this.combo.life / COMBO_SEC, GOLD);
@@ -294,6 +300,7 @@ export class ShiftFx {
       ctx.globalAlpha = Math.min(1, this.level.life * 4);
       const rise = visualSettings().reduceMotion ? 0 : (1 - (1 - Math.min(1, k * 3)) ** 2) * 14;
       // 분대 스킬의 이름표(squadSkillFx.ts, 가운데에서 126 위)보다 아래에 둔다: 방전 폭풍은 전술을 고른 직후 나가 둘이 함께 뜬다
+      this.callouts.reserve(state.player.x, state.player.y - 64 - rise, this.level.text.length * 16, 26);
       drawLabel(ctx, this.level.text, snap(state.player.x), snap(state.player.y - 64 - rise), 22, SHIFT_BLUE.light);
       ctx.globalAlpha = 1;
     }
@@ -314,6 +321,7 @@ export class ShiftFx {
     const calm = visualSettings().reduceMotion;
     const open = calm ? 1 : 1 - (1 - Math.min(1, k * 5)) ** 2;
     const [cx, cy] = [snap(state.player.x), snap(state.player.y - 104)];
+    this.callouts.reserve(cx, cy + 16, Math.max(combo.text.length * 30 + 52, combo.line.length * 13), 66);
     ctx.globalAlpha = Math.min(1, combo.life * 3);
     const half = snap((combo.text.length * 15 + 26) * open);
     ctx.fillStyle = '#1a1206';
@@ -332,7 +340,7 @@ export class ShiftFx {
    * 여럿이 한꺼번에 터지면 불덩이를 옅게 한다. 범위는 테가 알려 준다.
    */
   private drawBlasts(ctx: CanvasRenderingContext2D, inView: InView): void {
-    const fire = (this.blasts.length > 6 ? 0.5 : 0.8) * (1 - 0.35 * crowd());
+    const fire = (this.blasts.length > 6 ? 0.5 : 0.8) * (1 - 0.35 * crowd()) * TACTIC_DIM;
     for (const b of this.blasts) {
       if (!inView(b.x, b.y, b.r)) continue;
       const k = 1 - b.life / b.max;
@@ -348,7 +356,7 @@ export class ShiftFx {
       ctx.globalAlpha = fire * (1 - k);
       drawDisc(ctx, '#d8602a', b.x, b.y - rise, b.r * (0.3 + 0.3 * k));
       if (k < 0.6) drawDisc(ctx, '#ffc36b', b.x, b.y - rise * 1.4, b.r * (0.2 + 0.18 * k));
-      if (k < 0.2) drawDisc(ctx, '#ffffff', b.x, b.y, b.r * 0.16);
+      if (k < 0.2) drawDisc(ctx, '#ffe3b8', b.x, b.y, b.r * 0.16);
       if (big && k > 0.25) {
         ctx.globalAlpha = 0.3 * (1 - k);
         drawDisc(ctx, '#2e2a26', b.x, b.y - b.r * 0.6 * k, b.r * 0.32);
@@ -356,7 +364,7 @@ export class ShiftFx {
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r * (0.5 + 0.5 * Math.sqrt(k)), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.85 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.85 * TACTIC_DIM * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 4 * (1 - k) + 1;
       ctx.stroke();
       ctx.fillStyle = '#1c1814';
@@ -370,13 +378,13 @@ export class ShiftFx {
     for (const p of this.pops) {
       if (!inView(p.x, p.y, p.r)) continue;
       const k = 1 - p.life / POP_SEC;
-      ctx.globalAlpha = 0.7 * (1 - k);
-      drawDisc(ctx, k < 0.3 ? '#ffffff' : '#ffb85a', p.x, p.y, p.r * (0.3 + 0.3 * k));
+      ctx.globalAlpha = 0.7 * TACTIC_DIM * (1 - k);
+      drawDisc(ctx, k < 0.3 ? '#ffe3b8' : '#ffb85a', p.x, p.y, p.r * (0.3 + 0.3 * k));
       if (!p.ring) continue;
       ctx.globalAlpha = 1;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r * (0.5 + 0.5 * k), 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.7 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(255, 208, 140, ${(0.7 * TACTIC_DIM * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -399,10 +407,10 @@ export class ShiftFx {
         ctx.lineWidth = 22 * (1 - k) + 4;
         ctx.stroke();
       }
-      ctx.strokeStyle = `rgba(${w.dust ? '205, 188, 158' : '222, 226, 230'}, ${((w.dust ? 0.5 : 0.4) * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${w.dust ? '205, 188, 158' : '222, 226, 230'}, ${((w.dust ? 0.5 * TACTIC_DIM : 0.4) * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 16 * (1 - k) + 2;
       ctx.stroke();
-      ctx.strokeStyle = `rgba(${w.dust ? '255, 246, 222' : '255, 255, 255'}, ${(0.95 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${w.dust ? '255, 246, 222' : '255, 255, 255'}, ${((w.dust ? TACTIC_DIM : 0.95) * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.stroke();
       if (!w.dust) continue;
@@ -456,10 +464,10 @@ function drawPierceTrails(ctx: CanvasRenderingContext2D, state: RunState, rank: 
   }
   if (!any) return;
   ctx.lineCap = 'butt';
-  ctx.strokeStyle = 'rgba(255, 240, 205, 0.3)';
+  ctx.strokeStyle = 'rgba(255, 240, 205, 0.18)';
   ctx.lineWidth = 6;
   ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  ctx.strokeStyle = `rgba(255, 255, 255, ${TACTIC_DIM})`;
   ctx.lineWidth = 1.5;
   ctx.stroke();
 }
