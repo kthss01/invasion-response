@@ -448,6 +448,7 @@ export class Renderer {
       drawCrowdRoles(ctx, state, at, inView); // 무리장 띠·연결선, 굳은 무리 (03 3.6.4)
       this.drawRings();
       this.drawProjectiles(state);
+      this.shift.drawTactics(ctx, state, at, inView); // 전술은 대원의 행동보다 먼저 그려 그 아래에 깔린다 (19 문서 10절)
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
       this.shift.drawMid(ctx, state, at, inView);
       drawRivalAims(ctx, state);
@@ -455,6 +456,7 @@ export class Renderer {
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       drawGarrison(ctx, this.spritesEnabled ? this.sprites : null, state, at, inView); // 기지 방어전의 아군 방어조 (garrisonView.ts)
+      this.fx.classes.drawBursts(ctx, state); // 새 행동의 번쩍임: 무리와 드론 위, 대원 몸 아래
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속

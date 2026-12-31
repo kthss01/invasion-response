@@ -9,7 +9,7 @@ import { drawDisc } from '../fx/bake';
 import type { FxKit } from '../fx/kit';
 import { fxRand } from '../fx/rand';
 import { visualSettings } from '../visualSettings';
-import { crowd } from './crowd';
+import { TACTIC_DIM, crowd } from './crowd';
 
 const PX = PIXEL.wuPerPx;
 const snap = (v: number): number => Math.round(v / PX) * PX;
@@ -198,7 +198,7 @@ export class TacticFx {
       }
       if (!calm && !b.trail && fxRand() < 0.12) this.kit.particle({ x: b.x + (fxRand() - 0.5) * b.radius, y: b.y + (fxRand() - 0.5) * b.radius * 0.8, vy: -50, life: 0.5, color: '#ffd36b', layer: 'air' });
     }
-    ctx.globalAlpha = 0.9;
+    ctx.globalAlpha = 0.9 * TACTIC_DIM;
     // 아래부터: 낮고 넓어 서로 이어지는 붉은 밑불, 주황 몸, 한쪽으로 휘는 노란 끝 (h = 아트 픽셀 높이)
     for (let pass = 0; pass < 3; pass++) {
       ctx.fillStyle = pass === 0 ? '#d9481c' : pass === 1 ? '#ff9a3a' : '#ffe9a0';
@@ -227,15 +227,15 @@ export class TacticFx {
       if (!full) ctx.moveTo(f.x, f.y);
       ctx.arc(f.x, f.y, reach, a0, a1);
       ctx.closePath();
-      ctx.fillStyle = `rgba(255, 226, 168, ${(0.22 * (1 - k) ** 2).toFixed(2)})`;
+      ctx.fillStyle = `rgba(255, 226, 168, ${(0.22 * TACTIC_DIM * (1 - k) ** 2).toFixed(2)})`;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(f.x, f.y, reach, a0, a1);
-      ctx.strokeStyle = `rgba(255, 236, 196, ${(0.7 * (1 - k)).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(255, 236, 196, ${(0.7 * TACTIC_DIM * (1 - k)).toFixed(2)})`;
       ctx.lineWidth = 3;
       ctx.stroke();
       const n = Math.round(Math.min(60, (f.half * 2) / 0.06) * (1 - 0.3 * crowd()));
-      const fade = Math.sqrt(1 - k).toFixed(2);
+      const fade = (TACTIC_DIM * Math.sqrt(1 - k)).toFixed(2);
       for (const [rgb, pick, width] of [['255, 250, 228', 0, 2], ['255, 196, 104', 1, 3], ['170, 176, 182', 2, 2]] as const) {
         ctx.beginPath();
         for (let i = pick; i < n; i += 3) {
@@ -269,7 +269,7 @@ export class TacticFx {
       for (const p of this.puffs) {
         const k = p.life / PUFF_SEC;
         const s = PX * (k > 0.6 ? 2 : 3);
-        ctx.globalAlpha = 0.5 * k;
+        ctx.globalAlpha = 0.5 * TACTIC_DIM * k;
         ctx.fillRect(snap(p.x) - s / 2, snap(p.y - (1 - k) * 6) - s / 2, s, s);
       }
       ctx.globalAlpha = 1;
@@ -310,13 +310,13 @@ export class TacticFx {
         ctx.beginPath();
         ctx.moveTo(s.x + vx * tail, s.y + vy * tail);
         ctx.lineTo(s.x + vx * head, s.y + vy * head);
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.strokeStyle = `rgba(255, 255, 255, ${TACTIC_DIM})`;
         ctx.lineWidth = s.wide ? 3 : 1.5;
         ctx.stroke();
       }
       const arm = snap((s.wide ? 20 : 14) * (1 - k));
       if (arm > 0) {
-        ctx.fillStyle = `rgba(255, 250, 225, ${(0.95 * (1 - k)).toFixed(2)})`;
+        ctx.fillStyle = `rgba(255, 250, 225, ${(TACTIC_DIM * (1 - k)).toFixed(2)})`;
         ctx.fillRect(snap(s.tx) - arm, snap(s.ty) - PX / 2, arm * 2, PX);
         ctx.fillRect(snap(s.tx) - PX / 2, snap(s.ty) - arm, PX, arm * 2);
       }
@@ -334,10 +334,10 @@ export class TacticFx {
       ctx.lineTo(t.x2, t.y2);
     }
     ctx.lineCap = 'butt';
-    ctx.strokeStyle = 'rgba(255, 228, 140, 0.8)';
+    ctx.strokeStyle = `rgba(255, 228, 140, ${(0.8 * TACTIC_DIM).toFixed(2)})`;
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = `rgba(255, 255, 255, ${TACTIC_DIM})`;
     for (const t of this.tracers) ctx.fillRect(snap(t.x2) - PX, snap(t.y2) - PX, PX * 2, PX * 2);
   }
 }
@@ -560,7 +560,7 @@ function drawStrafe(ctx: Ctx, s: Strafe, inView: InView): void {
   const [nx, ny] = [-s.dy, s.dx];
   // 땅의 탄흔 → 솟는 흙먼지 → 갓 맞은 자리의 불꽃
   for (const pass of [0, 1, 2]) {
-    ctx.fillStyle = pass === 0 ? 'rgba(20, 16, 12, 0.4)' : pass === 1 ? 'rgba(196, 178, 146, 0.65)' : '#fff3c2';
+    ctx.fillStyle = pass === 0 ? 'rgba(20, 16, 12, 0.4)' : pass === 1 ? 'rgba(196, 178, 146, 0.45)' : `rgba(255, 243, 194, ${TACTIC_DIM})`;
     for (let i = first; i <= last; i++) {
       const d = i * STEP;
       const old = (head - d) / speed; // 맞은 뒤 지난 시간(초)

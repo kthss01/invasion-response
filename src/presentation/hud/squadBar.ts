@@ -12,6 +12,7 @@ import { dimIcon, greyPortrait } from './bakedTones';
 import { portraitKey } from '../portrait/portrait';
 import { BUFF_INFO } from '../squadBuffs';
 import { abilityIconCanvas } from './abilityIcons';
+import { takeSkillActs } from '../fx/skillPulse';
 import { AMMO_COLORS, AMMO_TAGS, PIP_OFF } from '../ammoPips';
 import { renderCellBar } from './cellBar';
 import { detectTrigger, snapshotOf, squadBarModel, type AbilityIcon, type AbilitySnapshot, type SquadBarMember } from './squadBarModel';
@@ -94,6 +95,8 @@ export class SquadBar {
   lastUpdateMs = 0;
   /** 검증용: 감지한 능력 발동 수 */
   triggers = 0;
+  /** 검증용: 새 행동으로 카드가 번쩍인 횟수 */
+  acts = 0;
   writes = 0;
 
   constructor(host: HTMLElement) {
@@ -110,6 +113,7 @@ export class SquadBar {
   /** 런 중이면 상태를, 아니면 null 을 넘긴다 */
   update(state: RunState | null): void {
     const t0 = performance.now();
+    const acted = takeSkillActs();
     if (!state) {
       toggle(this.root, 'hidden', true);
       return;
@@ -119,6 +123,7 @@ export class SquadBar {
     const key = model.map((m) => `${m.id}:${m.classId}:${m.role}`).join('|');
     if (key !== this.squadKey) this.rebuild(model, key);
     for (let i = 0; i < model.length; i++) this.updateCard(this.cards[i], model[i]);
+    for (const i of acted) if (this.cards[i]) this.flashCard(this.cards[i]);
     toggle(this.root, 'ordered', model.some((m) => m.order !== null && m.order.active > 0)); // 명령이 걸려 있는 동안 모든 카드에 흰 테
     this.lastUpdateMs = performance.now() - t0;
   }
@@ -402,12 +407,11 @@ export class SquadBar {
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       const n = c.abilityNodes[i];
-      // 발동 연출 (07 문서 9.2): 아이콘·카드 번쩍, 작전당 횟수 능력이면 이름 문구
+      // 발동 연출 (07 문서 9.2): 아이콘 번쩍, 작전당 횟수 능력이면 이름 문구. 카드 전체는 새 행동에만 번쩍인다 (flashCard)
       if (detectTrigger(c.abilityPrev[i], a)) {
         // 확대(transform) 대신 바깥 테두리: 아이콘을 별도 합성 층으로 떼지 않아 처음에도 끊기지 않는다
         n.animate([{ outline: '5px solid #ffffff' }, { outline: '0px solid #ffffff' }], { duration: 380, easing: 'ease-out' });
         flashIcon(n, 380);
-        c.root.animate([{ boxShadow: '0 0 0 2px #ffd166, 0 2px 0 #000' }, { boxShadow: '0 0 0 0 rgba(255, 209, 102, 0), 0 2px 0 #000' }], { duration: 500 });
         if (a.kind === 'perMission') this.showCallout(c, `${a.name}!`, 'ability');
         this.triggers++;
         this.writes++;
@@ -439,6 +443,22 @@ export class SquadBar {
         this.writes++;
       }
     }
+  }
+
+  /** 새 행동 (19 문서 10절): 카드와 초상화가 병과 색으로 크게 번쩍인다. 전장의 번쩍임, 큰 표식과 같은 순간이다 */
+  private flashCard(c: CardRefs): void {
+    const base = '0 2px 0 #000';
+    c.root.animate(
+      [
+        { boxShadow: `0 0 0 5px #ffffff, 0 0 0 7px var(--cls), ${base}`, backgroundColor: 'var(--cls)' },
+        { boxShadow: `0 0 0 5px var(--cls), 0 0 0 7px var(--cls), ${base}`, offset: 0.2 },
+        { boxShadow: `0 0 0 0 var(--cls), 0 0 0 0 var(--cls), ${base}`, backgroundColor: 'rgba(6, 11, 13, 0.82)' },
+      ],
+      { duration: 900, easing: 'ease-out' },
+    );
+    c.portraitBox.animate([{ backgroundColor: 'rgba(255, 255, 255, 0.85)' }, { backgroundColor: 'rgba(255, 255, 255, 0)' }], { duration: 450, easing: 'ease-out', pseudoElement: '::after' });
+    this.acts++;
+    this.writes++;
   }
 
   /** 카드 아래 짧은 문구 (작전당 1회 능력 발동, 재기) */
