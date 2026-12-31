@@ -70,21 +70,20 @@ check('초상 6장 모두 다른 그림 (대원마다 얼굴·장비)', new Set(
 check('초상 키에 대원 id (얼굴 시드)', hud.every((h, i) => h.key.startsWith(`por-${i}|`)), hud.map((h) => h.key).join(' / '));
 check('같은 병과(돌격 2명)도 얼굴이 다르다', hud[2].data !== hud[5].data);
 check(
-  '의무병 강화 오라: 반경 200 안 5명 강화, 330 떨어진 대원은 아님',
-  hud.slice(0, 5).every((h) => h.buffed) && !hud[5].buffed,
+  '의무병이 곁에 있는 것만으로는 강화되지 않는다 (야전 지휘 오라 없음, 19 문서 2절)',
+  hud.every((h) => !h.buffed),
   hud.map((h) => h.buffed).join(','),
 );
 await shot('hud-portraits', { x: 0, y: 0, width: 1280, height: 120 });
 
-// 강화 3종 (12.10): 전투 자극제(의무병 능력 지속 중) + 사기 진작(squadFx.moraleLeft) → 배지 3개·발밑 표시
+// 방호 자극제(의무병 능력 지속 중) → 반경 안 대원의 배지·발밑 표시
 await page.evaluate(() => {
   const st = window.__sl.app.state;
   st.squad[0].abilityStates = [{ id: 'support_combat_stim', cooldownLeft: 8, cooldownMax: 10, activeLeft: 3 }];
-  st.squadFx.moraleLeft = 4;
   window.__slSquadBar.update(st);
 });
 const badges = await page.evaluate(() => [...document.querySelectorAll('.squad-bar .sb-card')].map((c) => [...c.querySelectorAll('.sb-buff')].map((b) => b.className.replace('sb-buff b-', '')).join('+')));
-check('강화 배지: 반경 안 = 지휘+자극제+사기, 먼 대원 = 사기만', badges.slice(0, 5).every((b) => b === 'command+stim+morale') && badges[5] === 'morale', badges.join(' / '));
+check('강화 배지: 자극제 반경 안 5명만', badges.slice(0, 5).every((b) => b === 'stim') && badges[5] === '', badges.join(' / '));
 await page.waitForTimeout(150);
 await shot('hud-buffs', { x: 0, y: 0, width: 1280, height: 120 });
 await page.evaluate(() => {

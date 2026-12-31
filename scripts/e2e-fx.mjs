@@ -134,7 +134,7 @@ await shot('status', 720, 420);
 await resume();
 check('불길에서 불티가 오른다', (await counts()).particles > 0);
 
-// 병과 능력 발동 (결정 54): 이벤트 일곱 가지와 질주 잔상
+// 병과 능력 발동 (결정 54): 이벤트 다섯 가지와 질주 잔상
 await page.evaluate(() => {
   const st = window.__sl.app.state;
   st.squadFx.smokes.length = st.squadFx.fires.length = st.squadFx.shelterLeft = 0;
@@ -148,7 +148,7 @@ await pause();
 await shot('abilities', 760, 440);
 await resume();
 const pulses = await page.evaluate(() => ({ ...window.__slFx.ability.stats }));
-check('새 병과 능력 일곱 가지에 발동 연출이 있다', Object.keys(pulses).length === 7, JSON.stringify(pulses));
+check('병과 능력 다섯 가지에 발동 연출이 있다', Object.keys(pulses).length === 5, JSON.stringify(pulses));
 await page.evaluate(() => {
   for (const s of window.__sl.app.state.squad) s.abilityStates = [{ id: 'assault_frenzy', cooldownLeft: 0, cooldownMax: 0, activeLeft: 5 }];
 });

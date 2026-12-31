@@ -1,7 +1,7 @@
 # 작업 10 — 현대전 분대 개편
 
 - 작성: 2026-12-26, 총괄 세션
-- 규칙: [19 문서](../design/19-modern-squad-combat.md). 결정 108~120
+- 규칙: [19 문서](../design/19-modern-squad-combat.md). 결정 108~121
 - 브랜치: `feature/modern-squad`. 세션마다 이 브랜치에서 갈라져 나가고 총괄이 여기로 합친다. **`main`에는 사용자가 말할 때만 합친다**
 
 ## 1. 나누기
@@ -17,9 +17,9 @@
 | 1차 | base-pace | 9절 건설·연구 | `content/facilities.ts`·`research.ts`, `meta/research.ts`·`base.ts`·`facilities/`, 기지·연구 화면 | 합침 (2026-12-26) |
 | 1차 | squad-roster | 8절 분대 인원, 편대 안내 | `content/squads.ts`, `meta/squads.ts`·`fatigue.ts`·`air.ts`, `presentation/squads/`·`hangar/`·`loadout/`의 편성 부분 | 합침 (2026-12-26) |
 | 1차 | crash-maps | 12절 추락 현장, 불시착, 선체 안 | `content/debrisMission.ts`·`interiors.ts`, `src/interior/`, 추락지 작전 정의, `presentation/terrain/`·`interiorView.ts`, 공중전 결과 → 작전 연결 | 합침 (2026-12-26) |
-| 2차 | class-art | 새 병과의 전장 모습, 초상화, 기지 그림 | `presentation/portrait/`·`soldier/` | 진행 중 |
-| 2차 | skill-show | 10절 스킬이 보이게 | `fx/callout.ts`·`classFx.ts`, `renderer.ts`의 순서 | 진행 중 |
-| 2차 | smooth | 11절 끊김 | 그리기와 갱신 전반 | skill-show 뒤 |
+| 2차 | class-art | 새 병과의 전장 모습, 초상화, 기지 그림 | `presentation/portrait/`·`soldier/` | 합침 (2026-12-31) |
+| 2차 | skill-show | 10절 스킬이 보이게 | `fx/callout.ts`·`classFx.ts`, `renderer.ts`의 순서 | 합침 (2026-12-31) |
+| 2차 | smooth | 11절 끊김 | 그리기와 갱신 전반 | **시작 안 함** (사용자가 마무리를 요청) |
 
 ## 2. 모두 지킬 것
 

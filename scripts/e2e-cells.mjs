@@ -86,7 +86,7 @@ for (const [w, h] of [[1366, 768], [1280, 720]]) {
     await row(ids[0]);
     const medic = await look('barracks-medic');
     check(`${tag} 병영: 칸 그림 ${on ? '있음' : '없음'}`, ((await page.locator('.barracks .cell-pips').count()) > 0) === on);
-    check(`${tag} 병영: 의무병 능력 이름`, medic.includes('방호 자극제') === on);
+    check(`${tag} 병영: 의무병 능력 이름`, medic.includes('방호 자극제')); // 이름은 규칙과 상관없이 같다 (19 문서 2절)
     await row(ids[1]);
     await look('barracks-heavy');
     await page.locator('.barracks .open-loadout').click();
@@ -113,7 +113,7 @@ for (const [w, h] of [[1366, 768], [1280, 720]]) {
     await look('barracks-stats');
     await page.locator('.barracks .open-skilltree').click();
     const tree = await look('skilltree');
-    check(`${tag} 스킬 트리: 의무병 갈래 이름`, tree.includes('보호·강화') === on);
+    check(`${tag} 스킬 트리: 의무병 갈래 이름`, tree.includes('치료 드론') && tree.includes('공격 드론'));
     await page.keyboard.press('Escape');
     await toBase('squads');
     await look('squads');
