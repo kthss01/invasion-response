@@ -16,7 +16,7 @@ import { createRunState, type RunState } from '../src/simulation/state';
 
 describe('이펙트 상한', () => {
   it('강도가 낮을수록 적게 그리고, 움직임 줄이기는 낮음과 같은 양에 섬광을 어둡게 한다', () => {
-    const at = (fx: 'low' | 'normal' | 'high', reduceMotion = false) => limitsFor({ fx, shake: 'normal', reduceMotion });
+    const at = (fx: 'low' | 'normal' | 'high', reduceMotion = false) => limitsFor({ fx, shake: 'normal', reduceMotion, autoQuality: true });
     expect(at('low').particles).toBeLessThan(at('normal').particles);
     expect(at('normal').particles).toBeLessThan(at('high').particles);
     expect(at('high').particles).toBe(MAX_PARTICLES);

@@ -388,10 +388,10 @@ export class Ui {
 
     const boss = state.boss;
     if (boss && boss.alive) {
-      this.bossBar.classList.remove('hidden');
+      if (this.bossBar.classList.contains('hidden')) this.bossBar.classList.remove('hidden');
       setText(this.bossBarName, bossName(state)); // 챕터 보스 이름 (2부 작전은 지금 보스)
       this.bossFill.style.width = `${(boss.hp / boss.maxHp) * 100}%`;
-    } else {
+    } else if (!this.bossBar.classList.contains('hidden')) {
       this.bossBar.classList.add('hidden');
     }
   }

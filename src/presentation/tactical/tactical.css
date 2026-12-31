@@ -249,7 +249,9 @@ body:has(.tac-bar:not(.hidden)) .op-radio {
   z-index: 1;
   background: linear-gradient(#8a6a1c, #4a3608);
   outline: 2px solid #ffd166;
-  animation: tac-now 0.7s ease-in-out infinite alternate;
+  /* 뜰 때 네 번만 빛나고 켜진 채로 멈춘다. 계속 움직이면 적이 많을 때 매 프레임 화면을 다시 칠한다 */
+  box-shadow: 0 0 8px 4px rgba(255, 209, 102, 0.55);
+  animation: tac-now 0.35s ease-in-out 4 alternate;
 }
 
 @keyframes tac-now {

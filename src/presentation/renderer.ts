@@ -3,6 +3,7 @@
 // 런 중 애니메이션은 시뮬레이션 시간(state.time)으로 진행해 일시정지·레벨업 중에는 함께 멈춘다.
 // 그림은 미리 구운 픽셀 스프라이트·승인된 이미지(sprites.ts)를 drawImage 로 그리고, 준비에 실패했거나
 // 꺼져 있으면 같은 실루엣을 직접 그리는 도형 경로(shapes.ts)로 폴백한다. 표시 위치는 판정 좌표를 그대로 쓴다.
+import { canvasRatio, frameLoad } from './frameLoad';
 import { shakeScale } from './visualSettings';
 import { COLORS } from '../content/content';
 import {
@@ -274,9 +275,9 @@ export class Renderer {
   resize(viewW: number, viewH: number): void {
     this.viewW = viewW;
     this.viewH = viewH;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const dpr = canvasRatio(w, h, window.devicePixelRatio, frameLoad.level);
     this.canvas.width = Math.floor(w * dpr);
     this.canvas.height = Math.floor(h * dpr);
     this.scale = Math.min(this.canvas.width / viewW, this.canvas.height / viewH);
@@ -383,9 +384,6 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     // 픽셀 아트는 최근접 보간으로 (캔버스 크기 변경 시 초기화되므로 매 프레임 지정)
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#07090d';
-    ctx.fillRect(0, 0, cw, ch);
-
     const pv = state ? this.preview : null;
     const camX = pv ? pv.x : state ? state.player.x : time * 20;
     const camY = pv ? pv.y : state ? state.player.y : time * 12;
@@ -403,6 +401,16 @@ export class Renderer {
     const vh = this.viewH * this.scale;
     const ox = (cw - vw) / 2;
     const oy = (ch - vh) / 2;
+    // 바탕은 레터박스에만 칠한다. 논리 화면 안은 땅이 모두 덮는다
+    ctx.fillStyle = '#07090d';
+    if (oy > 0) {
+      ctx.fillRect(0, 0, cw, Math.ceil(oy) + 1);
+      ctx.fillRect(0, Math.floor(ch - oy) - 1, cw, Math.ceil(oy) + 2);
+    }
+    if (ox > 0) {
+      ctx.fillRect(0, 0, Math.ceil(ox) + 1, ch);
+      ctx.fillRect(Math.floor(cw - ox) - 1, 0, Math.ceil(ox) + 2, ch);
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(ox, oy, vw, vh);

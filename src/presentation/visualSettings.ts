@@ -12,9 +12,11 @@ export interface VisualSettings {
   shake: ShakeLevel;
   /** 움직임 줄이기: 깜박임·화면 번쩍임·반복 애니메이션을 약하게. 경고 정보는 숨기지 않는다 */
   reduceMotion: boolean;
+  /** 느려지면 그림 해상도와 효과 양을 저절로 줄인다 (frameLoad.ts) */
+  autoQuality: boolean;
 }
 
-export const DEFAULT_VISUAL: VisualSettings = { fx: 'normal', shake: 'normal', reduceMotion: false };
+export const DEFAULT_VISUAL: VisualSettings = { fx: 'normal', shake: 'normal', reduceMotion: false, autoQuality: true };
 
 /** 이펙트 양 배율 (입자 수·섬광 밝기에 곱한다) */
 export const FX_SCALE: Record<FxLevel, number> = { low: 0.5, normal: 1, high: 1.35 };
@@ -42,7 +44,7 @@ export function normalizeVisual(raw: unknown): VisualSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof VisualSettings, unknown>>;
   const fx = o.fx === 'low' || o.fx === 'normal' || o.fx === 'high' ? o.fx : DEFAULT_VISUAL.fx;
   const shake = o.shake === 'off' || o.shake === 'low' || o.shake === 'normal' ? o.shake : DEFAULT_VISUAL.shake;
-  return { fx, shake, reduceMotion: o.reduceMotion === true };
+  return { fx, shake, reduceMotion: o.reduceMotion === true, autoQuality: o.autoQuality !== false };
 }
 
 /** 운영체제의 "동작 줄이기" 설정 (prefers-reduced-motion) */

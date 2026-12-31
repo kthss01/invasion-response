@@ -66,14 +66,39 @@ export class TerrainGround {
     if (this.failed) return false;
     try {
       this.select(state);
-      this.drawChunks(ctx, camX, camY, viewW, viewH, time);
-      this.drawAir(ctx, camX, camY, viewW, viewH, time);
+      // 땅·빛·안개를 아트 픽셀 크기의 작은 그림에 모은 뒤 화면에는 한 번만 붙인다.
+      // 따로 그리면 고해상도 화면(2880×1800)에서 전체를 여러 번 덮어 프레임의 절반 가까이를 쓴다 (결정 119)
+      const left = Math.floor((camX - viewW / 2 - 8) / WU);
+      const top = Math.floor((camY - viewH / 2 - 8) / WU);
+      const w = Math.ceil((viewW + 16) / WU) + 1;
+      const h = Math.ceil((viewH + 16) / WU) + 1;
+      const layer = this.layerOf(w, h);
+      layer.ctx.setTransform(1 / WU, 0, 0, 1 / WU, -left, -top);
+      this.drawChunks(layer.ctx, camX, camY, viewW, viewH, time);
+      this.drawAir(layer.ctx, camX, camY, viewW, viewH, time);
+      ctx.drawImage(layer.canvas, 0, 0, w, h, left * WU, top * WU, w * WU, h * WU);
       return true;
     } catch (e) {
       this.failed = true;
       console.warn(`[terrain] 바닥을 그리지 못해 기본 바닥으로 표시합니다: ${e instanceof Error ? e.message : String(e)}`);
       return false;
     }
+  }
+
+  private layer: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null = null;
+
+  /** 땅을 모으는 그림. 화면 비율이나 확대가 바뀌어 모자랄 때만 키운다 */
+  private layerOf(w: number, h: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+    if (!this.layer) {
+      const made = makeCanvas(1);
+      if (!made) throw new Error('바닥 그림 캔버스를 만들 수 없습니다');
+      this.layer = made;
+    }
+    const { canvas, ctx } = this.layer;
+    if (canvas.width < w) canvas.width = w;
+    if (canvas.height < h) canvas.height = h;
+    ctx.imageSmoothingEnabled = false; // 크기를 바꾸면 처음 값으로 돌아간다
+    return this.layer;
   }
 
   /** 검증용 상태 */

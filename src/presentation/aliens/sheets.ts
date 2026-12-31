@@ -1,6 +1,7 @@
 // 외계인 그림 저장소: 외형마다 시트 한 장을 두고, 실제로 필요해진 칸만 굽는다.
 // 시작할 때 전부 굽지 않으므로 로딩이 길어지지 않는다. 한 프레임에 굽는 시간은 정해 두고(BUDGET_MS),
 // 아직 굽지 못한 칸은 같은 외형에서 이미 구운 칸으로 잠깐 대신한다. 그리는 동안 픽셀을 다시 읽지 않는다.
+import { frameLoad } from '../frameLoad';
 import { DIRS, bakeCell, type AlienVariant } from './bake';
 import { EXTRA_POSES, LOOKS } from './catalog';
 import type { Pixels } from './raster';
@@ -19,6 +20,8 @@ export interface AlienSheet {
 }
 
 interface Stored extends AlienSheet {
+  /** 칸마다 그림이 있는 네모 [왼쪽, 위, 폭, 높이] (칸 안의 픽셀) */
+  box: Uint8Array;
   ctx: CanvasRenderingContext2D;
   flashCtx: CanvasRenderingContext2D;
 }
@@ -28,6 +31,29 @@ export interface Got {
   cell: number;
   col: number;
   row: number;
+  /** 칸 안에서 그림이 있는 네모. 투명한 여백까지 붙이면 적이 수백일 때 칠하는 넓이가 크게 는다 */
+  bx: number;
+  by: number;
+  bw: number;
+  bh: number;
+}
+
+/** 투명하지 않은 픽셀을 모두 담는 가장 작은 네모. 빈 그림이면 폭과 높이가 0 */
+export function solidBox(px: Pixels, n: number): [number, number, number, number] {
+  let x0 = n;
+  let y0 = n;
+  let x1 = -1;
+  let y1 = -1;
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      if (px[(y * n + x) * 4 + 3] === 0) continue;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+  }
+  return x1 < 0 ? [0, 0, 0, 0] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
 }
 
 function createCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -58,13 +84,15 @@ export function poseAt(look: AlienVariant['look'], col: number): (typeof EXTRA_P
 export class AlienSheets {
   /** 변형 객체는 choose.ts 가 하나씩만 만들므로 객체로 찾는다 (문자열 해시보다 빠르다) */
   private sheets = new Map<AlienVariant, Stored>();
-  private got: Got = { image: null as unknown as HTMLCanvasElement, cell: 0, col: 0, row: 0 };
+  private got: Got = { image: null as unknown as HTMLCanvasElement, cell: 0, col: 0, row: 0, bx: 0, by: 0, bw: 0, bh: 0 };
   private spent = 0;
+  private turn = 0;
   baked = 0;
 
   /** 프레임 시작: 이번 프레임에 쓸 굽기 시간을 채운다 */
   begin(): void {
-    this.spent = 0;
+    // 느린 컴퓨터에서는 세 프레임에 한 번만 굽는다. 그동안은 이미 구운 칸으로 대신한다
+    this.spent = frameLoad.level > 0 && ++this.turn % 3 !== 0 ? BUDGET_MS : 0;
   }
 
   /**
@@ -78,7 +106,7 @@ export class AlienSheets {
       const cols = l.frames + EXTRA_POSES.length;
       const [canvas, ctx] = createCanvas(cols * l.cell, DIRS * l.cell);
       const [flashCanvas, flashCtx] = createCanvas(1, 1);
-      s = { canvas, ctx, flash: flashCanvas, flashCtx, cell: l.cell, cols, ready: new Uint8Array(cols * DIRS) };
+      s = { canvas, ctx, flash: flashCanvas, flashCtx, cell: l.cell, cols, ready: new Uint8Array(cols * DIRS), box: new Uint8Array(cols * DIRS * 4) };
       this.sheets.set(v, s);
     }
     const bit = flash ? 2 : 1;
@@ -100,6 +128,7 @@ export class AlienSheets {
       }
       s.flashCtx.putImageData(new ImageData(whitened(px), n, n), col * n, row * n);
     } else s.ctx.putImageData(new ImageData(px, n, n), col * n, row * n);
+    s.box.set(solidBox(px, n), (row * s.cols + col) * 4);
     s.ready[row * s.cols + col] |= bit;
     this.baked += 1;
     this.spent += performance.now() - t;
@@ -112,6 +141,11 @@ export class AlienSheets {
     g.cell = s.cell;
     g.col = col;
     g.row = row;
+    const at = (row * s.cols + col) * 4;
+    g.bx = s.box[at];
+    g.by = s.box[at + 1];
+    g.bw = s.box[at + 2];
+    g.bh = s.box[at + 3];
     return g;
   }
 

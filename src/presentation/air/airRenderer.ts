@@ -1,6 +1,7 @@
 // 공중전 Canvas 2D 렌더러. 공중전 상태를 읽어 그리기만 하며 상태를 바꾸지 않는다.
 // 카메라는 요격기를 따라가고, 아래로 흐르는 지상과 구름층 시차로 속도감을 준다.
 // 화면 위 HUD(추격 거리·접촉 시간·보스 HP·내구·모듈)도 캔버스에 그린다.
+import { canvasRatio, frameLoad } from '../frameLoad';
 import { aimAssistActive, rollCooldown } from '../../air/craft';
 import { bossBreakupView, bossCrashView, BREAKUP, CRASH, type BossBreakupView, type BossCrashView } from '../../air/crash';
 import type { AirEvent, AirState, Craft } from '../../air/state';
@@ -115,7 +116,7 @@ export class AirRenderer {
   }
 
   resize(): void {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = canvasRatio(window.innerWidth, window.innerHeight, window.devicePixelRatio, frameLoad.level); // 지상 전투가 느렸던 컴퓨터면 가볍게 시작한다
     this.canvas.width = Math.floor(window.innerWidth * dpr);
     this.canvas.height = Math.floor(window.innerHeight * dpr);
     this.scale = Math.min(this.canvas.width / AIR_RUN.viewWidth, this.canvas.height / AIR_RUN.viewHeight);
