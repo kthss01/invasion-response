@@ -44,6 +44,22 @@ function segment<T extends string>(label: string, names: Record<T, string>, get:
   return row;
 }
 
+function check(label: string, key: 'reduceMotion' | 'autoQuality'): HTMLElement {
+  const row = document.createElement('label');
+  row.className = 'vs-row vs-check';
+  const cb = document.createElement('input');
+  cb.type = 'checkbox';
+  cb.dataset.setting = key;
+  cb.tabIndex = -1;
+  cb.checked = visualSettings()[key];
+  cb.addEventListener('change', () => setVisualSettings({ [key]: cb.checked }));
+  onVisualSettings((v) => (cb.checked = v[key]));
+  const t = document.createElement('span');
+  t.textContent = label;
+  row.append(cb, t);
+  return row;
+}
+
 /** 일시정지 창 아래에 붙는 화면 설정 칸 */
 export function visualSettingsPanel(): HTMLElement {
   const box = document.createElement('div');
@@ -56,17 +72,9 @@ export function visualSettingsPanel(): HTMLElement {
     segment<FxLevel>('이펙트', FX_LEVEL_NAMES, (v) => v.fx, (fx) => setVisualSettings({ fx })),
     segment<ShakeLevel>('화면 흔들림', SHAKE_LEVEL_NAMES, (v) => v.shake, (shake) => setVisualSettings({ shake })),
   );
-  const motion = document.createElement('label');
-  motion.className = 'vs-row vs-check';
-  const cb = document.createElement('input');
-  cb.type = 'checkbox';
-  cb.tabIndex = -1;
-  cb.checked = visualSettings().reduceMotion;
-  cb.addEventListener('change', () => setVisualSettings({ reduceMotion: cb.checked }));
-  onVisualSettings((v) => (cb.checked = v.reduceMotion));
-  const t = document.createElement('span');
-  t.textContent = '움직임 줄이기 (번쩍임·흔들림 약하게, 경고는 그대로)';
-  motion.append(cb, t);
-  box.append(motion);
+  box.append(
+    check('움직임 줄이기 (번쩍임·흔들림 약하게, 경고는 그대로)', 'reduceMotion'),
+    check('느려지면 자동으로 가볍게 (그림 선명도와 효과 양)', 'autoQuality'),
+  );
   return box;
 }

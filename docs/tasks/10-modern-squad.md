@@ -19,7 +19,7 @@
 | 1차 | crash-maps | 12절 추락 현장, 불시착, 선체 안 | `content/debrisMission.ts`·`interiors.ts`, `src/interior/`, 추락지 작전 정의, `presentation/terrain/`·`interiorView.ts`, 공중전 결과 → 작전 연결 | 합침 (2026-12-26) |
 | 2차 | class-art | 새 병과의 전장 모습, 초상화, 기지 그림 | `presentation/portrait/`·`soldier/` | 합침 (2026-12-31) |
 | 2차 | skill-show | 10절 스킬이 보이게 | `fx/callout.ts`·`classFx.ts`, `renderer.ts`의 순서 | 합침 (2026-12-31) |
-| 2차 | smooth | 11절 끊김 | 그리기와 갱신 전반 | **시작 안 함** (사용자가 마무리를 요청) |
+| 2차 | smooth | 11절 끊김 | 그리기와 갱신 전반 | **고침** 2026-12-31, `feature/smooth` ([일지](../worklogs/2026-12-31-smooth.md)) |
 
 ## 2. 모두 지킬 것
 

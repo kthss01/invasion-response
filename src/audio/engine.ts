@@ -47,6 +47,8 @@ export interface EngineDeps {
   renderer: () => BufferRenderer;
   store: KeyValueStore | null;
   limiter: LimiterOptions;
+  /** 효과음을 하나 구울 때마다 기다린다. 화면이 쉬는 틈에 굽게 해서 게임이 끊기지 않게 한다. 없으면 이어서 굽는다 (검사, 측정 도구) */
+  rest?: () => Promise<void>;
   /** false 면 음악 재생기를 만들지 않는다 (테스트) */
   music: boolean;
   /**
@@ -199,14 +201,25 @@ export class AudioEngine {
     }
   }
 
+  /** 아직 굽지 않았는데 틀려고 한 소리 */
+  private wanted = new Set<SoundId>();
+
   private async loadAll(): Promise<void> {
     const render = this.deps.renderer();
-    for (const id of RENDER_ORDER) {
+    const left = new Set(RENDER_ORDER);
+    while (left.size > 0) {
+      // 게임이 찾은 소리를 먼저 굽는다
+      const id = [...this.wanted].find((w) => left.has(w)) ?? (left.values().next().value as SoundId);
+      this.wanted.delete(id);
+      left.delete(id);
       const def: SoundDef = SOUNDS[id];
       const n = def.variants ?? 1;
       const list: AudioBuffer[] = [];
       try {
-        for (let v = 0; v < n; v++) list.push(await render(def, v));
+        for (let v = 0; v < n; v++) {
+          await this.deps.rest?.();
+          list.push(await render(def, v));
+        }
       } catch {
         continue; // 굽기 실패한 소리는 건너뛴다
       }
@@ -290,6 +303,7 @@ export class AudioEngine {
     const list = this.buffers.get(id);
     if (!list) {
       this.counters.notReady++;
+      this.wanted.add(id);
       return false;
     }
     let rate = opts.rate ?? 1;

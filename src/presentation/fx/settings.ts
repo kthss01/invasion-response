@@ -1,7 +1,8 @@
 // 이펙트 상한과 밀도. 사용자가 고르는 값(이펙트 강도·움직임 줄이기)은 공용 화면 설정(visualSettings.ts)을 따른다.
 // 어느 강도에서도 위험 예고(보스 돌진·사수 조준)는 줄이지 않는다.
 import { crowd, thin } from '../shift/crowd';
-import { FX_SCALE, visualSettings, type FxLevel, type VisualSettings } from '../visualSettings';
+import { frameLoad, LOAD_FX, type LoadLevel } from '../frameLoad';
+import { DEFAULT_VISUAL, FX_SCALE, visualSettings, type FxLevel, type VisualSettings } from '../visualSettings';
 
 /** 강도별 상한 [잠정]. 입자·글자·얼룩·연기는 이 수를 넘지 않는다 */
 export interface FxLimits {
@@ -29,7 +30,8 @@ export function limitsFor(v: Readonly<VisualSettings>): FxLimits {
 
 let cachedFor: Readonly<VisualSettings> | null = null;
 let cachedCrowd = 0;
-let cached = limitsFor({ fx: 'normal', shake: 'normal', reduceMotion: false });
+let cached = limitsFor(DEFAULT_VISUAL);
+let cachedLoad: LoadLevel = 0;
 
 /** 적이 수백 마리일 때(뱀서 전환, shift/crowd.ts) 줄인 상한. 평소에는 crowd() 가 0 이라 그대로다 */
 function thinned(l: FxLimits): FxLimits {
@@ -44,13 +46,21 @@ function thinned(l: FxLimits): FxLimits {
   };
 }
 
-/** 현재 설정의 상한 (설정 객체나 무리 정도가 바뀔 때만 다시 만든다) */
+/** 느린 컴퓨터에서 저절로 줄인 상한 (frameLoad.ts) */
+export function lightened(l: FxLimits, level: LoadLevel): FxLimits {
+  const k = LOAD_FX[level];
+  if (k === 1) return l;
+  return { ...l, particles: Math.round(l.particles * k), texts: Math.max(4, Math.round(l.texts * k)), decals: Math.round(l.decals * k), smoke: Math.round(l.smoke * k), density: l.density * k };
+}
+
+/** 현재 설정의 상한 (설정 객체, 무리 정도, 줄인 단계가 바뀔 때만 다시 만든다) */
 export function fxLimits(): Readonly<FxLimits> {
   const v = visualSettings();
-  if (v !== cachedFor || crowd() !== cachedCrowd) {
+  if (v !== cachedFor || crowd() !== cachedCrowd || frameLoad.level !== cachedLoad) {
     cachedFor = v;
     cachedCrowd = crowd();
-    cached = thinned(limitsFor(v));
+    cachedLoad = frameLoad.level;
+    cached = lightened(thinned(limitsFor(v)), cachedLoad);
   }
   return cached;
 }

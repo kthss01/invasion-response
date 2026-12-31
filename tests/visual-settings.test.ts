@@ -5,7 +5,7 @@ import { DEFAULT_VISUAL, fxScale, normalizeVisual, setVisualSettings, shakeScale
 describe('화면 연출 설정', () => {
   it('모르는 저장값은 기본값으로 바꾼다', () => {
     expect(normalizeVisual(null)).toEqual(DEFAULT_VISUAL);
-    expect(normalizeVisual({ fx: 'ultra', shake: 'low', reduceMotion: 'yes' })).toEqual({ fx: 'normal', shake: 'low', reduceMotion: false });
+    expect(normalizeVisual({ fx: 'ultra', shake: 'low', reduceMotion: 'yes' })).toEqual({ fx: 'normal', shake: 'low', reduceMotion: false, autoQuality: true });
   });
   it('흔들림 끔·움직임 줄이기는 흔들림 0, 이펙트는 낮음 이하', () => {
     setVisualSettings({ fx: 'high', shake: 'normal', reduceMotion: false });

@@ -308,7 +308,8 @@ export class AlienView {
   private cell(ctx: CanvasRenderingContext2D, v: AlienVariant, col: number, row: number, x: number, y: number, scale: number, flash: boolean): void {
     const got = this.sheets.want(v, col, row, flash);
     const n = got.cell;
-    const size = n * PIXEL.wuPerPx * scale;
-    ctx.drawImage(got.image, got.col * n, got.row * n, n, n, x - size / 2, y - size / 2, size, size);
+    if (got.bw === 0) return;
+    const k = PIXEL.wuPerPx * scale;
+    ctx.drawImage(got.image, got.col * n + got.bx, got.row * n + got.by, got.bw, got.bh, x + (got.bx - n / 2) * k, y + (got.by - n / 2) * k, got.bw * k, got.bh * k);
   }
 }

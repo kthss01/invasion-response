@@ -42,6 +42,13 @@ const DEBRIEF_PROMOTION_DELAY_MS = 2200;
 
 const CLICKABLE = '[data-sfx], button, [role="button"], [role="tab"], a[href], summary, select, input[type="checkbox"], input[type="radio"]';
 
+/** 효과음을 굽는 사이에 화면이 먼저 그려지게 기다린다. 쉴 틈이 없으면 0.15초 뒤에 이어 간다 */
+const rest = (): Promise<void> =>
+  new Promise((done) => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(() => done(), { timeout: 150 });
+    else setTimeout(done, 16);
+  });
+
 function isTextField(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
   if (t.isContentEditable) return true;
@@ -75,6 +82,7 @@ export class GameAudio {
     this.engine = new AudioEngine({
       createContext: () => new AudioContext({ latencyHint: 'interactive' }),
       renderer: () => offlineRenderer(),
+      rest,
       store: audioStorage(),
       limiter: DEFAULT_LIMITER,
       music: true,

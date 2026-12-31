@@ -144,6 +144,22 @@ export function drawObjectiveUnder(ctx: CanvasRenderingContext2D, state: RunStat
   ctx.restore();
 }
 
+/** 조준 예고의 느낌표 한 칸(월드 거리)과 그림의 배율 */
+const AIM_MARK = 28;
+const AIM_MARK_SCALE = 3;
+let aimMarkCanvas: HTMLCanvasElement | null = null;
+
+/** 느낌표를 한 번만 그려 두고 붙인다. 사수가 수십이면 글자 테두리를 매 프레임 새로 그리는 값이 크다 */
+function aimMark(): HTMLCanvasElement {
+  if (aimMarkCanvas) return aimMarkCanvas;
+  const c = document.createElement('canvas');
+  c.width = c.height = AIM_MARK * AIM_MARK_SCALE;
+  const g = c.getContext('2d')!;
+  g.scale(AIM_MARK_SCALE, AIM_MARK_SCALE);
+  label(g, '!', AIM_MARK / 2, AIM_MARK / 2, 'rgb(166, 255, 77)', 20);
+  return (aimMarkCanvas = c);
+}
+
 function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: number): void {
   for (const e of state.enemies) {
     const r = e.ranged;
@@ -161,8 +177,10 @@ function drawRangedMarks(ctx: CanvasRenderingContext2D, state: RunState, time: n
     ctx.lineTo(e.x + r.dirX * len, e.y + r.dirY * len);
     ctx.stroke();
     ctx.restore();
-    const blink = Math.sin(time * 30) > 0 ? 1 : 0.6;
-    label(ctx, '!', e.x, e.y - e.radius - 18, `rgba(166, 255, 77, ${blink})`, 20);
+    ctx.globalAlpha = Math.sin(time * 30) > 0 ? 1 : 0.6;
+    const mark = aimMark();
+    ctx.drawImage(mark, e.x - AIM_MARK / 2, e.y - e.radius - 18 - AIM_MARK / 2, AIM_MARK, AIM_MARK);
+    ctx.globalAlpha = 1;
   }
 }
 

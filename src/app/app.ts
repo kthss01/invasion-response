@@ -11,6 +11,8 @@ import type { SoldierDrawState } from '../presentation/squadView';
 import { ReloadSteps } from '../presentation/soldier/reloadSteps';
 import { noteReloadSteps } from '../presentation/soldier/soldierActs';
 import { audio } from '../audio';
+import { frameLoad } from '../presentation/frameLoad';
+import { onVisualSettings, visualSettings } from '../presentation/visualSettings';
 import { BALANCE } from '../content/balance';
 import { CHAPTERS, DEFAULT_CHAPTER, type ChapterDef } from '../content/chapters';
 import { CampaignUi } from '../presentation/campaignUi';
@@ -181,6 +183,8 @@ export class App {
     const onResize = () => this.renderer.resize(BALANCE.world.viewWidth, BALANCE.world.viewHeight);
     window.addEventListener('resize', onResize);
     onResize();
+    onVisualSettings((v) => !v.autoQuality && frameLoad.reset() && onResize());
+    this.onLoadLevel = onResize;
 
     // 포커스 이탈 시 자동 일시정지
     window.addEventListener('blur', () => this.autoPause());
@@ -618,14 +622,25 @@ export class App {
     }
   }
 
+  private resizeDue = false;
+  private onLoadLevel: () => void = () => undefined;
+
   private frame(now: number): void {
     const m = this.metrics;
     if (m && this.lastTime) m.frame.push(now - this.lastTime);
+    const gap = this.lastTime ? now - this.lastTime : 0;
     const real = this.lastTime ? Math.min((now - this.lastTime) / 1000, MAX_FRAME) : 0;
     this.lastTime = now;
     this.clock += real;
 
     const state = this.state;
+    // 전투가 느리면 그림 해상도와 효과 양을 줄이고, 여유가 돌아오면 되돌린다 (frameLoad.ts)
+    if (this.mode === 'run' && gap > 0 && visualSettings().autoQuality && frameLoad.note(gap)) this.resizeDue = true;
+    // 그림 해상도를 바꾸면 브라우저가 0.3초쯤 멈춘다. 싸우는 중에는 미루고 고르기·일시정지·출격 때 바꾼다
+    if (this.resizeDue && !(this.mode === 'run' && state?.phase === 'playing' && state.time > 0.5)) {
+      this.resizeDue = false;
+      this.onLoadLevel();
+    }
     audio.setMode(this.mode); // 화면 상태별 음악·일시정지 (src/audio)
     if (this.mode === 'run' && state) {
       const mv = this.input.moveVector();

@@ -1,5 +1,7 @@
 // 개발·E2E 전용 검증 훅. 프로덕션 빌드에는 포함되지 않는다 (main.ts 의 import.meta.env 조건).
 // 실시간 6분을 기다리지 않고 브라우저에서 흐름을 검증하기 위해 시뮬레이션을 직접 진행시킨다.
+import { frameLoad } from '../presentation/frameLoad';
+import { setVisualSettings } from '../presentation/visualSettings';
 import { CAMPAIGN_RULES } from '../content/campaignRules';
 import type { App } from '../app/app';
 import { createEnemy } from '../simulation/enemies';
@@ -357,6 +359,15 @@ export function installDebugHooks(app: App): void {
         if (s.boss) s.boss.hp = s.boss.maxHp = 1e12;
         s.tick = 60; // 제한 시간 종료를 피하기 위해 시간만 되돌림 (보스는 이미 등장)
       }
+    },
+    /** 자동 조절 단계(frameLoad.ts). 값을 주면 그 단계로 고정하고 그림 해상도를 다시 맞춘다 */
+    loadLevel(fix?: 0 | 1 | 2): number {
+      if (fix !== undefined) {
+        setVisualSettings({ autoQuality: false });
+        frameLoad.level = fix;
+        window.dispatchEvent(new Event('resize'));
+      }
+      return frameLoad.level;
     },
     startMetrics(): void {
       app.metrics = { frame: [], sim: [], tick: [], render: [], droppedFrames: 0 };
