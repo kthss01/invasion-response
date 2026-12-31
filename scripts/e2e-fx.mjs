@@ -322,7 +322,7 @@ for (let i = 0; i < 6; i++) {
 }
 check('동작 줄이기 환경에서는 기본값이 낮은 강도', calmMax > 0 && calmMax <= 220, `입자 ${calmMax}`);
 await calm.evaluate(() => window.__sl.app.pause());
-check('움직임 줄이기 칸이 켜져 있다', await calm.locator('.visual-settings input[type=checkbox]').isChecked());
+check('움직임 줄이기 칸이 켜져 있다', await calm.locator('.visual-settings input[data-setting=reduceMotion]').isChecked());
 await calm.close();
 
 check('페이지 오류 없음', errors.length === 0, errors.join(' | '));
