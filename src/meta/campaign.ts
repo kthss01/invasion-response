@@ -81,6 +81,8 @@ export function newCampaign(seed: number, options: NewCampaignOptions = {}): Cam
   for (const id of c.squads[0].memberIds.slice(SQUAD_SIZE.initial - STARTING_GRENADIERS, SQUAD_SIZE.initial)) {
     c.roster.find((s) => s.id === id)?.loadout.items.push('grenade');
   }
+  // 방패도 첫 작전에서 바로 보이게 한 명이 들고 시작한다 (19 문서 6절)
+  c.roster.find((s) => s.id === c.squads[0].memberIds[0] && s.loadout.items.length === 0)?.loadout.items.push('riot_shield');
   refreshMissions(c, true);
   syncThreat(c);
   return c;

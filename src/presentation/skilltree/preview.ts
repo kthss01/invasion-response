@@ -1,5 +1,5 @@
 // 스킬 트리 미리보기 (개발·E2E 전용, window.__slTree): 귀환 결과 화면에서 "능력 고르기 — 스킬 트리"로 들어가는 흐름.
-// 실제 새 캠페인에 진급한 중화기병 한 명을 꾸며 넣고, 능력 선택은 메타 chooseAbility 로 반영한다. 저장하지 않는다.
+// 실제 새 캠페인에 진급한 기관총병 한 명을 꾸며 넣고, 능력 선택은 메타 chooseAbility 로 반영한다. 저장하지 않는다.
 import { chooseAbility, newCampaign, type CampaignState } from '../../meta';
 import { DebriefScreen, type DebriefView } from '../base/debrief';
 import { soldierPortrait } from '../sprites';
@@ -15,7 +15,7 @@ export interface SkillTreePreviewHandle {
 export function openSkillTreeDebriefPreview(host: HTMLElement, seed = 2026): SkillTreePreviewHandle {
   const c = newCampaign(seed);
   const s = c.roster[0];
-  Object.assign(s, { classId: 'heavy', rank: 2, xp: 240, abilities: ['heavy_rocket_launcher'] });
+  Object.assign(s, { classId: 'heavy', rank: 2, xp: 240, abilities: ['heavy_pinning_fire'] });
   s.loadout = { ...s.loadout, gun: 'hmg' };
   const handle: SkillTreePreviewHandle = {
     campaign: c,

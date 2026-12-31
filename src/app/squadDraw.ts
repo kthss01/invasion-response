@@ -3,7 +3,6 @@ import type { RunState } from '../simulation/state';
 import type { SoldierDrawState } from '../presentation/squadView';
 import { cellViewOf } from '../presentation/cellsView';
 import { readAmmo } from '../presentation/squadPoseInput';
-import { fieldCommandRadius, hasAbility } from '../simulation/abilities';
 import { commandingIndex } from '../simulation/commandOrder';
 import { soldierBuffs } from '../presentation/squadBuffs';
 import { armorTierOf } from '../presentation/soldier/armorLook';
@@ -60,9 +59,7 @@ export function squadDrawStates(state: RunState): SoldierDrawState[] {
       armor: armorTierOf(m.loadout.armor), // 방어구 겉모습 (결정 57)
       act,
       healing: m.itemAction?.phase === 'treat',
-      // 의무병 야전 지휘 오라 (결정 45, 12.10): 시뮬레이션 판정을 그대로 읽는다
-      auraRadius: m.state === 'active' && hasAbility(m, 'support_field_command') ? fieldCommandRadius(state, m) : 0,
-      buffs: soldierBuffs(state, m), // 야전 지휘·전투 자극제·사기 진작 (시뮬레이션 판정, 12.10)
+      buffs: soldierBuffs(state, m), // 방호 자극제 (시뮬레이션 판정, 12.10)
       ...(mech ? { mech } : {}),
       gene: marksOf(m, state)?.gene,
       officer: officerGrade(m.rank),

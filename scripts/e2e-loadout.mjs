@@ -72,6 +72,22 @@ let f = await fits();
 check('1366×768: 창이 화면 안, 안쪽 스크롤 없음 (총)', f.ok, JSON.stringify(f));
 await shot('weapon');
 
+// 주무기 칸: 총마다 한 묶음(그림 + 언제 좋은가 한 줄), 단계는 그 안의 단추. 가리키지 않으면 지금 총의 막대만
+const guns = await page.evaluate((sel) => [...document.querySelectorAll(`${sel} .lo-gun`)].map((c) => ({ gun: c.dataset.gun, scene: c.querySelector('canvas.lo-scene')?.dataset.gunScene, good: c.querySelector('.lo-gun-good')?.textContent, tiers: c.querySelectorAll('.lo-option[data-option]').length })), win);
+check('주무기: 총마다 카드 (그림·한 줄·단계 단추 3개)', guns.length === 2 && guns.every((g) => g.scene && g.good && g.tiers === 3), JSON.stringify(guns));
+const bars = () => page.evaluate((sel) => [...document.querySelectorAll(`${sel} .lo-compare .lo-trait`)].map((r) => r.dataset.trait + r.querySelector('.lo-trait-delta').textContent).join(' '), win);
+check('비교: 가리키지 않으면 지금 총의 막대 다섯 개만', (await bars()) === 'crowd big move range uptime' && (await page.locator(`${win} .lo-bar-mark`).count()) === 0, await bars());
+await page.locator(opt('sniperRifle:conventional')).focus();
+await page.keyboard.press('ArrowDown');
+check('아래 방향키 → 아래 총의 같은 단계', (await focused()).option === 'dmr:conventional', JSON.stringify(await focused()));
+check('비교: 다른 총에 초점 → 지금 표식과 ▲▼', /▲/.test(await bars()) && /▼/.test(await bars()) && (await page.locator(`${win} .lo-bar-mark`).count()) === 5, await bars());
+check('비교: 가리킨 총의 좋을 때·아쉬울 때 두 줄', (await page.locator(`${win} .lo-when-line`).count()) === 2);
+await page.keyboard.press('ArrowUp');
+await page.keyboard.press('ArrowRight');
+check('위·오른쪽 방향키 → 같은 총의 다음 단계', (await focused()).option === 'sniperRifle:laser', JSON.stringify(await focused()));
+await page.locator(`${win} .lo-slot.on`).focus();
+check('초점이 떠나면 미리 보기를 거둔다', (await page.locator(`${win} .lo-bar-mark`).count()) === 0);
+
 // 총: 키보드로 레이저 저격총에 올리면 전후 수치와 그림이 먼저 바뀌고, Enter 로 장착
 const fig0 = await page.locator(`${win} .lo-figure`).getAttribute('data-figure');
 const px = () => page.evaluate((sel) => document.querySelector(`${sel} .lo-figure`).toDataURL(), win);

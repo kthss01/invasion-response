@@ -201,6 +201,28 @@ function sparePiece(s: RunState, lz: { x: number; y: number }): { x: number; y: 
   return best && { x: best.x, y: best.y, stopAt: 0 };
 }
 
+/** 맵의 물건 (19 문서 5.2절): 이 거리 안이면 목표보다 먼저 들른다. 응급 키트는 다쳤을 때만, 부술 물건은 아주 가까울 때만 */
+const SUPPLY_REACH = 480;
+const PROP_REACH = 260;
+function supplyGoal(s: RunState): { x: number; y: number; stopAt: number } | null {
+  const run = s.shift?.supply;
+  if (!run) return null;
+  const p = s.player;
+  const hurt = s.squad.some((m) => m.state === 'active' && m.hp < m.maxHp);
+  const spots = [
+    ...run.drops.map((d) => ({ x: d.x, y: d.y, reach: SUPPLY_REACH })),
+    ...run.items.filter((i) => i.kind !== 'medkit' || hurt).map((i) => ({ x: i.x, y: i.y, reach: SUPPLY_REACH })),
+    ...run.props.map((q) => ({ x: q.x, y: q.y, reach: PROP_REACH })),
+  ];
+  let best: { x: number; y: number } | null = null;
+  let bd = Infinity;
+  for (const q of spots) {
+    const d = distSq(q.x, q.y, p.x, p.y);
+    if (d <= q.reach * q.reach && d < bd) [best, bd] = [q, d];
+  }
+  return best && { x: best.x, y: best.y, stopAt: 0 };
+}
+
 function moveBot(s: RunState, style: BotStyle): void {
   const p = s.player;
   const o = s.objective;
@@ -293,13 +315,16 @@ function moveBot(s: RunState, style: BotStyle): void {
     if (!s.walls.grid.clearWide(p.x, p.y, t.x, t.y, 24) && s.walls.goals.get(t.id)?.field.direction(p.x, p.y, way)) goal = { x: p.x + way.x * 100, y: p.y + way.y * 100, stopAt: 0 };
   }
   if (!goal && o.kind === 'raid' && !o.leaderDown) {
-    if (o.leader) goal = { x: o.leader.x, y: o.leader.y, stopAt: 0, orbit: LEADER_RING };
+    if (o.hatch && !o.hatch.done) goal = { x: o.hatch.x, y: o.hatch.y, stopAt: 0, orbit: o.def.hatch!.holdRadius * HOLD_ORBIT };
+    else if (o.leader) goal = { x: o.leader.x, y: o.leader.y, stopAt: 0, orbit: LEADER_RING };
     else {
       let best = null;
       for (const n of o.consoles) if (!n.done && (!best || distSq(n.x, n.y, p.x, p.y) < distSq(best.x, best.y, p.x, p.y))) best = n;
       if (best) goal = { x: best.x, y: best.y, stopAt: 0, orbit: o.def.holdRadius * HOLD_ORBIT };
     }
   }
+  // 물건: 쓰러진 대원, 후송, 확보 중일 때는 들르지 않는다
+  if (!downed && !s.extraction && !(o.kind === 'capture' && o.target?.suppressed) && o.kind !== 'defend') goal = supplyGoal(s) ?? goal;
   if (!goal) return freeBot(s, style);
   const av = avoidVector(s, style.avoid);
   // 목표로 가는 길에 보스가 있으면 몸으로 부딪히지 않게 비켜 간다 (목표가 없을 때는 freeBot 이 거리를 둔다)

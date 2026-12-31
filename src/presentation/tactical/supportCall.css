@@ -1,0 +1,150 @@
+/* 본부 지원 단추 (supportCall.ts): 전술 바의 왼쪽 끝. 손가락으로도 누를 수 있게 바의 높이(52px)를 다 쓴다.
+   전투 중에 늘 떠 있으므로 그라데이션·filter 연출을 쓰지 않는다. */
+.support-call {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  min-width: 52px;
+  height: 52px;
+  padding: 0 24px 0 3px;
+  text-align: left;
+  color: #dfe8ea;
+  background: #131d23;
+  border: 2px solid #0a0d0f;
+  outline: 1px solid #56707c;
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.support-call.hidden {
+  display: none;
+}
+
+.supcall-face {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  background: #0b1215;
+  overflow: hidden;
+}
+
+.supcall-face canvas {
+  width: 33px;
+  height: 33px;
+  image-rendering: pixelated;
+}
+
+.support-call[data-mode='cooling'] .supcall-face .on,
+.support-call:not([data-mode='cooling']) .supcall-face .off {
+  display: none;
+}
+
+/* 남은 만큼 위에서부터 덮는다 */
+.supcall-veil {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 0;
+  background: rgba(5, 9, 12, 0.62);
+}
+
+.supcall-count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font: 800 20px var(--mono, monospace);
+  color: #ffffff;
+  text-shadow: 0 0 2px #000, 0 1px 0 #000, 1px 0 0 #000, -1px 0 0 #000;
+}
+
+.supcall-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 82px;
+  white-space: nowrap;
+}
+
+.supcall-name {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.supcall-note {
+  font-size: 11px;
+  color: #9fb0bd;
+}
+
+.support-call kbd {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  padding: 0 4px;
+  font: 700 10px var(--mono, monospace);
+  color: #0b0f12;
+  background: #ffd166;
+  border-radius: 2px;
+}
+
+/* 대원이 다섯 이상이면 글을 빼고 그림만 둔다: 바가 길어져 일시정지 단추를 덮지 않게 한다 */
+.support-call.compact {
+  padding: 0 3px;
+}
+
+.support-call.compact .supcall-text {
+  display: none;
+}
+
+.support-call[data-mode='ready'] {
+  outline: 2px solid var(--squad, #ffffff);
+  background: #1c2b33;
+  animation: supcall-ready 0.9s steps(2, jump-none) infinite;
+}
+
+.support-call[data-mode='ready'] .supcall-note {
+  color: #ffffff;
+}
+
+.support-call:active {
+  transform: translateY(1px);
+}
+
+@keyframes supcall-ready {
+  from { outline-color: var(--squad, #ffffff); }
+  to { outline-color: #ffffff; }
+}
+
+@media (max-width: 900px) {
+  .support-call {
+    padding: 0 3px;
+  }
+
+  .support-call .supcall-text {
+    display: none;
+  }
+}
+
+/* 844px 폭에 대원 여섯이면 바가 일시정지 단추에 닿는다 */
+@media (max-width: 900px) {
+  .support-call.compact {
+    min-width: 38px;
+    padding: 0;
+  }
+
+  .support-call.compact .supcall-face {
+    width: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .support-call[data-mode='ready'] {
+    animation: none;
+  }
+}

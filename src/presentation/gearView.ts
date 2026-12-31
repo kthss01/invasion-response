@@ -1,13 +1,15 @@
 // 소형 장비 효과의 그림 (결정 101, simulation/gear.ts). 상태를 읽기만 한다. 애니메이션은 시뮬레이션 시간이라 정지 중에는 멈춘다.
-// - 바닥(drawGearUnder): 번식 억제제 구름, 전개 장갑판
+// - 바닥(drawGearUnder): 번식 억제제 구름, 전개 장갑판과 기술병의 방벽, 기관총병의 총 방패 (19 문서 2.3절)
 // - 적 위(drawScanMarks): 위장 감지기에 걸린 적
 // - 대원 위(drawGearOver): 개인 보호막, 수리 드론과 수리 빛
+// - 들고 서는 방패는 shieldView.ts (위를 향하면 바닥 쪽, 아래를 향하면 대원 위), 추진 보조 장치의 꼬리는 여기
 // 아군이 만든 것이므로 하늘색·연두·흰색을 쓰고, 위험 예고의 빨강은 쓰지 않는다. 그라데이션은 쓰지 않는다.
 import { PIXEL } from '../content/visuals';
 import type { BroodMist, Plate } from '../simulation/gear';
 import type { GameEvent, RunState, Soldier } from '../simulation/state';
 import { drawDisc } from './fx/bake';
 import type { FxKit } from './fx/kit';
+import { drawShieldsOver, drawShieldsUnder, shieldFx } from './shieldView';
 import { visualSettings } from './visualSettings';
 
 const PX = PIXEL.wuPerPx;
@@ -52,25 +54,100 @@ function slab(ctx: CanvasRenderingContext2D, p: Plate, half: number, thick: numb
   ctx.fill();
 }
 
+/** 판의 모양: 전개 장갑판, 기술병의 방벽(높고 두껍다), 들고 다니는 총 방패(낮고 얇다) */
+const PLATE_LOOK = {
+  plain: { height: 14, thick: 1, body: COLORS.plateDark, top: COLORS.plate, light: COLORS.plateLight, band: '' },
+  wall: { height: 22, thick: 1.25, body: '#3d4450', top: '#8f9bab', light: '#d5deea', band: '#c79bff' },
+  shield: { height: 18, thick: 0.45, body: '#5a6472', top: '#aeb8c6', light: '#eef3f8', band: '#d9c36a' },
+} as const;
+
 function plate(ctx: CanvasRenderingContext2D, state: RunState, p: Plate, at: number): void {
   const c = state.balance.gear.plate;
-  const half = c.length / 2;
-  const thick = c.width / 2;
+  const look = PLATE_LOOK[p.look ?? 'plain'];
+  const half = (p.length ?? c.length) / 2;
+  const thick = (c.width / 2) * look.thick;
+  const top = look.height;
   ctx.globalAlpha = blinkOff(p.left, at) ? 0.45 : 1;
   slab(ctx, p, half + PX, thick + PX, 0, '#11161a');
-  for (let h = PX; h < 14; h += PX) slab(ctx, p, half, thick, h, COLORS.plateDark);
-  slab(ctx, p, half + PX, thick + PX, 14, '#11161a');
-  slab(ctx, p, half, thick, 14, p.flash > 0 ? '#ffffff' : COLORS.plate);
-  slab(ctx, p, half, thick * 0.35, 15, COLORS.plateLight);
-  // 이음매 셋
+  for (let h = PX; h < top; h += PX) slab(ctx, p, half, thick, h, look.body);
+  if (look.band) {
+    // 병과 색 띠: 방벽은 허리에, 총 방패는 위쪽에 두른다
+    const at0 = p.look === 'wall' ? Math.round(top * 0.4) : top - PX * 3;
+    for (let h = at0; h < at0 + PX * 2; h += PX) slab(ctx, p, half, thick, h, look.band);
+  }
+  slab(ctx, p, half + PX, thick + PX, top, '#11161a');
+  slab(ctx, p, half, thick, top, p.flash > 0 ? '#ffffff' : look.top);
+  slab(ctx, p, half, thick * 0.35, top + 1, look.light);
   ctx.fillStyle = '#11161a';
-  for (const k of [-0.5, 0, 0.5]) ctx.fillRect(snap(p.x + p.ux * half * k) - PX / 2, snap(p.y + p.uy * half * k) - 14 - PX * 2, PX, PX * 4);
+  if (p.look === 'shield') {
+    // 총 방패: 가운데의 총안과 양 끝의 손잡이 못
+    ctx.fillRect(snap(p.x) - PX * 2, snap(p.y) - top + PX * 3, PX * 4, PX * 2);
+    for (const k of [-0.85, 0.85]) ctx.fillRect(snap(p.x + p.ux * half * k) - PX / 2, snap(p.y + p.uy * half * k) - top + PX * 2, PX, PX * 2);
+  } else {
+    // 이음매: 방벽은 길이에 맞춰 촘촘히
+    const n = p.look === 'wall' ? Math.max(3, Math.round(half / 22)) : 3;
+    for (let i = 0; i < n; i++) {
+      const k = n === 1 ? 0 : (i / (n - 1)) * 1.5 - 0.75;
+      ctx.fillRect(snap(p.x + p.ux * half * k) - PX / 2, snap(p.y + p.uy * half * k) - top - PX * 2, PX, PX * 4);
+    }
+    if (p.look === 'wall') {
+      // 방벽의 버팀다리: 양 끝에서 안쪽으로 뻗는다
+      for (const k of [-0.9, 0.9]) {
+        const [x, y] = [snap(p.x + p.ux * half * k), snap(p.y + p.uy * half * k)];
+        ctx.fillRect(x - PX * 2, y - PX, PX * 4, PX * 3);
+        ctx.fillStyle = '#8f9bab';
+        ctx.fillRect(x - PX, y, PX * 2, PX);
+        ctx.fillStyle = '#11161a';
+      }
+    }
+  }
   ctx.globalAlpha = 1;
 }
 
+/** 추진 보조 장치로 튀어 나간 뒤 지난 비율 (0~1). 나가는 중이 아니면 -1 */
+function thrustK(state: RunState): number {
+  const t = state.squadFx.thrust;
+  return t ? 1 - Math.max(0, t.left) / state.balance.gear.thrust.sec : -1;
+}
+
+/** 표현 전용: 마지막으로 그린 대원 자리 (squadThrust 이벤트에는 분대 가운데만 있다) */
+const spots: { x: number; y: number }[] = [];
+
+/** 튀어 나가는 대원 뒤의 속도선 (바닥) */
+function thrustTrail(ctx: CanvasRenderingContext2D, state: RunState, inView: InView): void {
+  const t = state.squadFx.thrust!;
+  const len = 34 + 70 * thrustK(state);
+  const [nx, ny] = [-t.dirY, t.dirX];
+  for (const s of state.squad) {
+    if (s.state !== 'active' || !inView(s.x, s.y, 120)) continue;
+    for (const [side, k, color, alpha] of [[-7, 0.62, '#7fd4ff', 0.55], [0, 1, '#ffffff', 0.8], [7, 0.78, '#7fd4ff', 0.55]] as const) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      // 끊어진 픽셀 줄: 멀수록 성기다
+      for (let d = 12; d < len * k; d += PX * (d < 40 ? 2 : 4)) ctx.fillRect(snap(s.x + nx * side - t.dirX * d) - PX, snap(s.y + 6 + ny * side - t.dirY * d) - PX, PX * 2, PX * 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** 등의 분사 불꽃 (대원 위) */
+function thrustFlame(ctx: CanvasRenderingContext2D, state: RunState, s: Soldier, at: number): void {
+  const t = state.squadFx.thrust!;
+  const big = visualSettings().reduceMotion || Math.floor(at * 30) % 2 === 0;
+  const [x, y] = [s.x - t.dirX * (s.radius + 2), s.y - 4 - t.dirY * (s.radius + 2)];
+  for (const [d, r, color] of [[big ? 10 : 7, PX * 1.5, '#7fd4ff'], [5, PX * 2, '#bfe6ff'], [0, PX * 2, '#ffffff']] as const) {
+    ctx.fillStyle = color;
+    ctx.fillRect(snap(x - t.dirX * d) - r, snap(y - t.dirY * d) - r, r * 2, r * 2);
+  }
+}
+
 export function drawGearUnder(ctx: CanvasRenderingContext2D, state: RunState, at: number, inView: InView): void {
+  spots.length = 0;
+  for (const s of state.squad) if (s.state === 'active') spots.push({ x: s.x, y: s.y });
+  if (state.squadFx.thrust) thrustTrail(ctx, state, inView);
+  drawShieldsUnder(ctx, state, at, inView);
   for (const z of state.squadFx.mists ?? []) if (inView(z.x, z.y, z.radius)) mist(ctx, z, at);
-  for (const p of state.squadFx.plates ?? []) if (inView(p.x, p.y, state.balance.gear.plate.length)) plate(ctx, state, p, at);
+  for (const p of state.squadFx.plates ?? []) if (inView(p.x, p.y, p.length ?? state.balance.gear.plate.length)) plate(ctx, state, p, at);
 }
 
 /** 위장 감지기에 걸린 적: 무리는 머리 위 작은 화살표, 특별한 적은 네 귀퉁이 꺾쇠까지 */
@@ -149,11 +226,29 @@ export function drawGearOver(ctx: CanvasRenderingContext2D, state: RunState, at:
     if (s.gear.shieldLeft !== undefined) bubble(ctx, state, s);
     if (s.gear.drone) drone(ctx, state, s, at);
   }
+  if (state.squadFx.thrust) for (const s of state.squad) if (s.state === 'active' && inView(s.x, s.y, 60)) thrustFlame(ctx, state, s, at);
+  drawShieldsOver(ctx, state, at, inView);
+}
+
+/** 분대가 튀어 나가는 순간: 대원마다 뒤로 뿜는 불꽃, 발밑 먼지 */
+function thrustBurst(kit: FxKit, dirX: number, dirY: number, n: number): void {
+  const back = Math.atan2(-dirY, -dirX);
+  for (const p of spots) kit.burst(p.x - dirX * 10, p.y, { n, colors: ['#ffffff', '#bfe6ff', '#7fd4ff'], speed: [160, 380], life: [0.14, 0.32], size: [4, 3, 2], angle: back, spread: 0.7, streak: 3 });
 }
 
 /** 이벤트 → 한순간의 효과 (combatFx.ts 가 부른다) */
 export function gearFx(kit: FxKit, ev: GameEvent): void {
+  if (shieldFx(kit, ev)) return;
   switch (ev.type) {
+    case 'squadThrust': {
+      const calm = visualSettings().reduceMotion;
+      kit.ring(ev.x, ev.y, 95, 0.35, COLORS.shield, 6);
+      thrustBurst(kit, ev.dirX, ev.dirY, 5);
+      for (const k of [-1, 0, 1]) kit.smoke(ev.x - ev.dirY * k * 30, ev.y + ev.dirX * k * 30 + 8, 22, 0.5, '#cfd6dd', 0.3, -ev.dirX * 90, -ev.dirY * 90);
+      // 나가는 동안 꼬리가 이어진다
+      if (!calm) for (const t of [0.09, 0.18, 0.27]) kit.later(t, () => thrustBurst(kit, ev.dirX, ev.dirY, 2));
+      break;
+    }
     case 'gearBlocked':
       if (ev.itemId === 'personal_shield') {
         kit.ring(ev.x, ev.y, 62, 0.35, COLORS.shield, 7);

@@ -176,12 +176,12 @@ check('선택 대기 띠: 병과 선택 → 진급 순서', strip.length === 2 &
 await page.locator('.pending-go[data-pending="s8"]').click();
 check('띠를 누르면 그 대원이 골라진다', (await page.locator('.soldier-row.selected').getAttribute('data-soldier')) === 's8');
 await page.locator('.soldier-row[data-soldier="s8"]').click();
-// 병과 선택 (결정 37): 대기 배지 → 네 병과 카드 → 고르면 확인 칸 → 확정
+// 병과 선택 (결정 37): 대기 배지 → 일곱 병과 카드 (결정 109) → 고르면 확인 칸 → 확정
 check('병과 선택 대기 배지', (await page.locator('.soldier-row[data-soldier="s8"] .class-pending').count()) === 1);
-check('병과 선택 카드 4장 (특성·첫 능력·총기)', (await page.locator('.class-card').count()) === 4 && (await page.locator('.class-card[data-class="sniper"] .class-card-guns').textContent()).includes('저격총'));
-const cardPics = await page.evaluate(() => [...document.querySelectorAll('.class-card')].map((c) => `${c.querySelectorAll('.class-card-who canvas').length}/${c.querySelectorAll('.class-card-gunpics canvas').length > 0 ? 1 : 0}/${c.querySelectorAll('canvas.scene-pic:not([data-missing])').length}`).join());
-check('병과 카드: 얼굴과 전신 2장·총 그림·첫 능력 장면 (의무병은 2장)', cardPics === '2/1/1,2/1/1,2/1/1,2/1/2', cardPics);
-check('의무병 카드는 일병 능력 2개 (의무 장비 + 야전 지휘, 결정 45)',(await page.locator('.class-card[data-class="support"] .class-card-ability').allTextContents()).join('|') === '첫 능력: 의무 장비|첫 능력: 야전 지휘');
+check('병과 선택 카드 7장 (특성·첫 능력·총기)', (await page.locator('.class-card').count()) === 7 && (await page.locator('.class-card[data-class="sniper"] .class-card-guns').textContent()).includes('저격총'));
+const cardPics = await page.evaluate(() => [...document.querySelectorAll('.class-card')].map((c) => `${c.querySelectorAll('.class-card-pics canvas').length > 0 ? 1 : 0}/${c.querySelectorAll('.class-card-gunrow canvas').length > 0 ? 1 : 0}/${c.querySelectorAll('canvas.scene-pic:not([data-missing])').length}`).join());
+check('병과 카드: 모습·총 그림·첫 능력 장면', cardPics === Array(7).fill('1/1/1').join(), cardPics);
+check('의무병 카드의 첫 능력은 하나 (19 문서 2절)', (await page.locator('.class-card[data-class="support"] .class-card-ability').allTextContents()).join('|') === '첫 능력: 의무 드론');
 await page.locator('.class-card[data-class="sniper"]').click();
 check('병과를 고르면 확인 칸 (아직 미확정)', (await page.locator('.class-confirm-btn').count()) === 1 && (await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8').classId)) === 'rookie');
 await shot('3-barracks');
@@ -317,13 +317,13 @@ const tr = await page.evaluate(() => ({
 }));
 check('훈련 과제: 이수 1·할인 표시·조건 부족 비활성', tr.rows >= 3 && tr.done === 1 && tr.locked && tr.was === tr.rows - 1, JSON.stringify(tr));
 check('훈련 과정마다 효과를 받는 대원', (await page.locator('.training-row .training-target').count()) === tr.rows);
-// 그림 (18 문서 7절): 과정마다 장면, 지휘 명령 여섯 장, 대상은 얼굴
+// 그림 (18 문서 7절): 과정마다 장면, 지휘 명령 아홉 장, 대상은 얼굴
 const trPics = await page.evaluate(() => ({
   scenes: document.querySelectorAll('.training-row canvas.scene-pic:not([data-missing])').length,
   orders: [...document.querySelectorAll('.order-card canvas.scene-pic:not([data-missing])')].map((c) => c.dataset.scene).join(),
   faces: document.querySelectorAll('.training-row .training-target canvas.tr-face').length,
 }));
-check('훈련 과정 장면·지휘 명령 6장·대상 얼굴', trPics.scenes === tr.rows && trPics.orders === 'order_charge,order_fire,order_focus,order_hold,order_cover,order_link' && trPics.faces > 0, JSON.stringify(trPics));
+check('훈련 과정 장면·지휘 명령 9장·대상 얼굴', trPics.scenes === tr.rows && trPics.orders === 'order_charge,order_advance,order_barrage,order_fire,order_focus,order_hold,order_fortify,order_cover,order_link' && trPics.faces > 0, JSON.stringify(trPics));
 const trId = await page.evaluate(() => document.querySelector('.training-row.state-available')?.dataset.training);
 const matTr = await base(() => ({ ...window.__slBase.vm.materials }));
 await base(() => { window.__slBase.vm.materials.sample = 500; window.__slBase.vm.materials.alloy = 100; window.__slBase.screen.update(window.__slBase.vm); });
@@ -407,7 +407,7 @@ check('출격 칸 장비 그림 (주무기·방어구·소형 장비 칸)', gear
 await page.locator('.slot-card[data-slot="0"] .gear-tile.equip-weapon').click();
 check('주무기 그림 칸 → 주무기 칸이 열린 장비 창', (await page.evaluate(() => document.querySelector('.loadout-overlay:not(.hidden) .lo-slot.on')?.dataset.loslot)) === 'weapon');
 check('레이저 단계는 연구 전 선택 불가', await page.locator(`${loWin} .lo-option[data-option$=":laser"]`).evaluateAll((os) => os.length > 0 && os.every((o) => o.getAttribute('aria-disabled') === 'true')));
-// 총기 선택 (결정 35·43): s1 돌격병은 산탄총만(잠긴 자동 산탄총은 막힘), 의무병 s4 → 전투소총(재고 1) 장착
+// 총기 선택 (결정 35·43): s1 돌격병은 산탄총만(잠긴 자동 산탄총은 막힘), 저격병 s8 → 지정사수 소총(재고 1) 장착
 check('잠긴 총기 막힘 (연구 필요)', (await page.locator(loOpt('autoShotgun:conventional')).getAttribute('aria-disabled')) === 'true');
 const assaultGuns = await page.locator(`${loWin} .lo-option`).evaluateAll((os) => [...new Set(os.map((o) => o.dataset.option.split(':')[0]))]);
 check('돌격병 총기는 산탄총만 (결정 43)', assaultGuns.join(',') === 'pumpShotgun,autoShotgun', assaultGuns.join(','));
@@ -415,12 +415,13 @@ await page.keyboard.press('Escape');
 const medSlot = (await base(() => window.__slBase.screen.uiState)).slots.indexOf('s4');
 check('의무병 s4 가 출격 칸에 있다', medSlot >= 0, String(medSlot));
 const med = `.slot-card[data-slot="${medSlot}"]`;
-await page.locator(`${med} .gear-tile.equip-weapon`).click();
-await page.locator(loOpt('battleRifle:conventional')).click();
+const snp = `.slot-card[data-slot="${(await base(() => window.__slBase.screen.uiState)).slots.indexOf('s8')}"]`;
+await page.locator(`${snp} .gear-tile.equip-weapon`).click();
+await page.locator(loOpt('dmr:conventional')).click();
 await page.keyboard.press('Escape');
-const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's4').loadout);
-const gunInfo = await page.locator(`${med} .gun-info`).textContent();
-check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'battleRifle' && gunInfo.includes('반자동') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
+const gunNow = await base(() => window.__slBase.vm.roster.find((s) => s.id === 's8').loadout);
+const gunInfo = await page.locator(`${snp} .gun-info`).textContent();
+check('총기 선택 → 장착·성격/수치 표시', gunNow.gun === 'dmr' && gunInfo.includes('뚫') && gunInfo.includes('탄창'), `${JSON.stringify(gunNow)} ${gunInfo}`);
 // 표적 우선순위 (결정 39): 표적 6종. 사격 방식 칸은 결정 81로 없앴다
 const tac0 = await page.evaluate((sel) => ({
   modes: document.querySelectorAll(`${sel} .fire-mode`).length,

@@ -1,0 +1,439 @@
+/* 편대 자리 그림 (19 문서 8절): 격납고·연구 카드·요격 창·알림 카드 공용.
+   대형: 편대장(1)이 가운데 앞, 동료(2·3)가 양옆 한 단 뒤. 좁으면 세로로 쌓고 동료를 들여 쓴다.
+   상태는 색과 함께 테두리 모양·표식 그림·글로 가른다. */
+.wing-seats {
+  --wing-step: 18px; /* 동료가 편대장보다 뒤로 물러난 만큼 */
+  --wing-pic: 68px;
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  align-items: start;
+  min-width: 0;
+  padding-top: 8px; /* 자리 위로 나오는 꼬리표 자리 */
+  text-align: left;
+  word-break: keep-all;
+}
+
+.wing-seats.is-small {
+  --wing-step: 12px;
+  --wing-pic: 56px;
+}
+
+.wing-seat {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 2px solid var(--edge-2);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--fs-small);
+  letter-spacing: 0;
+  text-align: left;
+  grid-row: 1;
+}
+
+.wing-seats.is-small .wing-seat {
+  min-height: 56px;
+  padding: 4px 6px;
+}
+
+.wing-seat[data-seat='1'] {
+  grid-column: 2;
+  margin-bottom: var(--wing-step);
+}
+
+.wing-seat[data-seat='2'] {
+  grid-column: 1;
+  margin-top: var(--wing-step);
+}
+
+.wing-seat[data-seat='3'] {
+  grid-column: 3;
+  margin-top: var(--wing-step);
+}
+
+/* 편대장 앞머리: 위로 솟은 작은 꺾쇠가 앞쪽을 알린다 */
+.wing-seat.is-lead::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -6px;
+  border: solid var(--edge-2);
+  border-width: 2px 0 0 2px;
+  background: inherit;
+  transform: rotate(45deg);
+}
+
+/* ── 그림 칸 ── */
+.wing-seat-pic {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center start; /* 오른쪽 아래의 표식이 기체를 덜 가리게 왼쪽에 붙인다 */
+  width: var(--wing-pic);
+  min-height: 52px;
+}
+
+.wing-craft {
+  display: block;
+  max-width: none;
+  image-rendering: pixelated;
+}
+
+.wing-icon {
+  display: block;
+  flex: none;
+}
+
+.wing-seat-mark {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  background: var(--surface-0);
+}
+
+.wing-seats.is-small .wing-seat-mark {
+  right: 0;
+  bottom: 0;
+  width: 22px;
+  height: 22px;
+}
+
+/* ── 글 ── */
+.wing-seat-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.wing-seat-role {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: var(--fs-label);
+  font-weight: 700;
+}
+
+.wing-seat.is-lead .wing-seat-role {
+  color: var(--c-action);
+}
+
+.wing-seat-name {
+  overflow-wrap: anywhere;
+  font-size: var(--fs-body);
+}
+
+.wing-seat-state,
+.wing-seat-need {
+  color: var(--ink-2);
+  font-size: var(--fs-small);
+  font-weight: 400;
+}
+
+/* ── 상태 ── */
+.wing-seat.is-ready .wing-seat-mark {
+  color: var(--c-safe);
+}
+
+/* 기다림(정비·조종사 없음·휴식): 아래에 빗금 띠, 기체는 흐리게 */
+.wing-seat.is-waiting {
+  padding-bottom: 11px;
+  border-color: var(--c-caution);
+  background:
+    repeating-linear-gradient(135deg, var(--c-caution) 0 6px, #1b1608 6px 12px) left bottom / 100% 5px no-repeat,
+    var(--surface-2);
+}
+
+.wing-seat.is-waiting .wing-craft {
+  filter: grayscale(0.7) brightness(0.7);
+}
+
+.wing-seat.is-waiting .wing-seat-mark,
+.wing-seat.is-waiting .wing-seat-state {
+  color: var(--c-caution);
+}
+
+/* 빈자리: 점선 테두리, 기체 윤곽, 더하기 */
+.wing-seat.is-empty {
+  border-style: dashed;
+  background: transparent;
+}
+
+.wing-seat.is-empty .wing-craft {
+  opacity: 0.5;
+}
+
+.wing-seat.is-empty .wing-seat-mark {
+  color: var(--c-action);
+}
+
+.wing-seat.is-empty .wing-seat-name {
+  color: var(--ink-2);
+}
+
+/* 잠긴 자리: 빗금 바탕, 흐린 윤곽, 자물쇠 */
+.wing-seat.is-locked {
+  border-color: var(--edge-1);
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 4px, transparent 4px 10px), var(--surface-1);
+}
+
+.wing-seat.is-locked .wing-craft {
+  opacity: 0.22;
+}
+
+.wing-seat.is-locked .wing-seat-mark {
+  color: var(--ink-3);
+}
+
+/* ── 누를 수 있는 자리 ── */
+button.wing-seat {
+  cursor: pointer;
+}
+
+button.wing-seat:hover {
+  border-color: var(--c-action);
+  background-color: var(--surface-3);
+}
+
+button.wing-seat:focus-visible {
+  border-color: var(--c-action);
+  outline: 2px solid var(--c-action-hi);
+  outline-offset: 2px;
+}
+
+/* 고르는 중: 굵은 테두리와 꼬리표, 아래로 향한 화살 */
+.wing-seat.is-picked {
+  border-color: var(--c-action);
+  border-style: solid;
+  background: var(--c-action-bg), var(--surface-2);
+  box-shadow: 0 0 0 2px var(--c-action);
+}
+
+.wing-seat.is-picked::after {
+  content: '';
+  position: absolute;
+  bottom: -11px;
+  left: 50%;
+  margin-left: -8px;
+  border: 8px solid transparent;
+  border-top-color: var(--c-action);
+  border-bottom-width: 0;
+}
+
+.wing-seat-flag {
+  position: absolute;
+  top: -10px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--c-action);
+  color: #1b1204;
+  font-size: var(--fs-label);
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+/* 새로 열린 자리: 초록 테두리가 번쩍이고 꼬리표가 붙는다 */
+.wing-seat.is-fresh {
+  border-color: var(--c-safe);
+  border-style: solid;
+  background: var(--c-safe-bg), var(--surface-2);
+  box-shadow:
+    0 0 0 2px rgba(108, 240, 138, 0.35),
+    0 0 18px rgba(108, 240, 138, 0.35);
+  animation: wing-fresh 1.4s ease-in-out infinite;
+}
+
+.wing-seat.is-fresh .wing-seat-flag {
+  background: var(--c-safe);
+  color: #06200d;
+  animation: wing-flag 420ms cubic-bezier(0.2, 1.6, 0.4, 1) 200ms both;
+}
+
+.wing-seat.is-fresh .wing-seat-mark {
+  color: var(--c-safe);
+}
+
+.wing-seat.is-fresh .wing-craft {
+  opacity: 0.8;
+}
+
+@keyframes wing-fresh {
+  50% {
+    box-shadow:
+      0 0 0 4px rgba(108, 240, 138, 0.55),
+      0 0 28px rgba(108, 240, 138, 0.6);
+  }
+}
+
+@keyframes wing-flag {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wing-seat.is-fresh,
+  .wing-seat.is-fresh .wing-seat-flag {
+    animation: none;
+  }
+}
+
+/* ── 좁은 곳: 세로로 쌓고 동료를 들여 쓴다 ── */
+@container (max-width: 470px) {
+  .wing-seat,
+  .wing-seat[data-seat] {
+    grid-column: 1 / -1;
+    grid-row: auto;
+    margin: 0;
+  }
+
+  .wing-seat[data-seat='2'],
+  .wing-seat[data-seat='3'] {
+    margin-left: 26px;
+  }
+
+  /* 편대장에서 내려오는 이음줄 */
+  .wing-seat[data-seat='2']::before,
+  .wing-seat[data-seat='3']::before {
+    content: '';
+    position: absolute;
+    top: -12px;
+    bottom: 50%;
+    left: -18px;
+    width: 14px;
+    border: solid var(--edge-2);
+    border-width: 0 0 2px 2px;
+  }
+
+  .wing-seat[data-seat='3']::before {
+    top: calc(-100% - 12px);
+  }
+
+  .wing-seat.is-lead::before {
+    left: 30px;
+  }
+}
+
+/* ── 모자란 것 목록 ── */
+.wing-gaps {
+  container-type: inline-size;
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  word-break: keep-all;
+}
+
+.wing-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--edge-1);
+  border-left: 4px solid var(--c-caution);
+  border-radius: var(--radius);
+  background: var(--c-caution-bg);
+  font-size: var(--fs-small);
+}
+
+.wing-gap-mark {
+  flex: none;
+  color: var(--c-caution);
+}
+
+.wing-gap-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.wing-gap-text strong {
+  color: var(--ink-1);
+}
+
+.wing-gap-text span {
+  color: var(--ink-2);
+}
+
+.wing-gap-go {
+  flex: none;
+  min-height: 40px;
+  padding: 4px 12px;
+  font-size: var(--fs-small);
+}
+
+@container (max-width: 300px) {
+  .wing-gap {
+    flex-wrap: wrap;
+  }
+
+  .wing-gap-text {
+    flex-basis: calc(100% - 40px);
+  }
+
+  .wing-gap-go {
+    flex: 1;
+  }
+}
+
+/* ── 연구실: 비행체 기술 분석 카드 ── */
+.research-wing {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  border: 1px solid var(--edge-1);
+  border-left: 4px solid var(--c-action);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+}
+
+.research-wing > .ui-label {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.research-wing-go {
+  justify-self: start;
+  min-height: 40px;
+}
+
+/* ── 알림 카드: 편대 자리가 열렸다 ── */
+.event-card .wing-seats {
+  margin: 4px 0 6px;
+  padding-top: 12px;
+}
+
+@media (max-width: 520px) {
+  .research-wing-go {
+    justify-self: stretch;
+  }
+}

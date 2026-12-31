@@ -1,6 +1,7 @@
 // 실내 맵 데이터 (결정 61: 벽과 통로는 실내 임무에만). 40 단위 칸 배치와 문·적 생성 지점·구역으로 이루어진다.
 // 임무 규칙을 모른다: 비행체 돌입(content/interiors.ts)과 기지 방어전이 같은 자료형으로 맵을 만들어 넘긴다.
 // JSON 으로 옮길 수 있는 값만 담는다 (RunLaunch.interior 로 전달·저장 가능).
+import type { UfoClass } from '../squad/contract';
 import type { Solid } from '../terrain/scene';
 
 /** 칸 한 변 (월드 단위) */
@@ -11,7 +12,10 @@ export const ROCK = ' '; // 파지 않은 곳 (맵 밖과 같다)
 export const WALL = '#';
 export const FLOOR = '.';
 export const YARD = '~'; // 실내로 치지 않는 바깥 바닥 (착륙장)
-export type CellChar = typeof ROCK | typeof WALL | typeof FLOOR | typeof YARD;
+/** 벽과 규칙이 같고 겉모습만 다른 칸 (불시착한 비행체, 19 문서 12절): 방이 없는 선체 속, 마당을 두른 숲과 흙둑 */
+export const HULL = '%';
+export const BANK = '^';
+export type CellChar = typeof ROCK | typeof WALL | typeof FLOOR | typeof YARD | typeof HULL | typeof BANK;
 
 /** 칸 단위 사각형 (cx, cy 는 왼쪽 위 칸) */
 export interface CellRect {
@@ -45,6 +49,11 @@ export interface InteriorZone extends CellRect {
   id: string;
 }
 
+/** 그림으로만 나타내는 방 안의 물건. 막는 것은 같은 자리의 벽 칸이다 (seat 는 바닥 위의 그림) */
+export interface InteriorProp extends CellRect {
+  kind: 'reactor' | 'tank' | 'cargo' | 'gun' | 'pod' | 'helm' | 'seat';
+}
+
 export interface InteriorLayout {
   /** 겉모습 묶음 (presentation/terrain/interiorScene.ts) */
   skin: 'ship' | 'base';
@@ -62,6 +71,11 @@ export interface InteriorLayout {
   covers: Solid[];
   /** 수송기 착륙 지점 (월드 좌표). 없으면 분대 시작 지점 */
   landing?: { x: number; y: number };
+  /** 비행체 등급: 벽과 바닥, 선체의 색을 정한다 (terrain/ufoPaint.ts) */
+  ufoClass?: UfoClass;
+  /** 마당(YARD)이 숲에 둘러싸인 바깥이다: 선체가 바깥에서도 보인다 */
+  outdoor?: true;
+  props?: InteriorProp[];
 }
 
 /** 칸 단위로 맵을 짓는 도구. 처음에는 전부 암반이고, 파낸 곳만 바닥이 된다 */
@@ -70,6 +84,7 @@ export class InteriorBuilder {
   readonly doors: InteriorDoor[] = [];
   readonly spawns: InteriorSpawn[] = [];
   readonly zones: InteriorZone[] = [];
+  private readonly props: InteriorProp[] = [];
   private readonly coverCells: (CellRect & { kind: Solid['kind'] })[] = [];
 
   constructor(readonly cols: number, readonly rows: number) {
@@ -117,6 +132,12 @@ export class InteriorBuilder {
     return this;
   }
 
+  /** 그림으로만 나타내는 물건. 막으려면 같은 자리에 block 도 둔다 */
+  prop(kind: InteriorProp['kind'], cx: number, cy: number, w: number, h: number): this {
+    this.props.push({ kind, cx, cy, w, h });
+    return this;
+  }
+
   cover(cx: number, cy: number, w: number, h: number, kind: Solid['kind'] = 'barrier'): this {
     this.coverCells.push({ cx, cy, w, h, kind });
     return this;
@@ -124,17 +145,19 @@ export class InteriorBuilder {
 
   /** (startCx, startCy) 칸 중심이 월드 원점이 되도록 맵을 완성한다 */
   build(skin: InteriorLayout['skin'], startCx: number, startCy: number, landing?: { cx: number; cy: number }): InteriorLayout {
-    // 바닥에 닿은 암반을 벽으로 바꾼다
-    const open = (x: number, y: number): boolean => {
-      const c = this.grid[y]?.[x];
-      return c === FLOOR || c === YARD;
+    // 바닥에 닿은 암반을 벽으로 바꾼다. 선체가 있는 맵에서는 선체가 벽이 되고, 마당에만 닿은 바깥은 숲이 된다
+    const touches = (x: number, y: number, ch: CellChar): boolean => {
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if (this.grid[y + v]?.[x + u] === ch) return true;
+      return false;
     };
+    const outdoor = this.grid.some((row) => row.includes(HULL));
     const cells = this.grid.map((row, y) =>
       row
         .map((c, x) => {
+          if (c === HULL) return touches(x, y, FLOOR) || touches(x, y, YARD) ? WALL : HULL;
           if (c !== ROCK) return c;
-          for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) if (open(x + u, y + v)) return WALL;
-          return ROCK;
+          if (outdoor) return touches(x, y, FLOOR) ? WALL : BANK;
+          return touches(x, y, FLOOR) || touches(x, y, YARD) ? WALL : ROCK;
         })
         .join(''),
     );
@@ -159,6 +182,7 @@ export class InteriorBuilder {
         angle: 0,
       })),
     };
+    if (this.props.length > 0) layout.props = this.props.map((q) => ({ ...q }));
     if (landing) layout.landing = cellCenter(layout, landing.cx, landing.cy);
     return layout;
   }
@@ -183,7 +207,7 @@ export const MIN_DOOR_CELLS = 5;
 export function validateLayout(l: InteriorLayout): string[] {
   const bad: string[] = [];
   if (l.cells.length !== l.rows || l.cells.some((r) => r.length !== l.cols)) return ['칸 배치의 크기가 cols × rows 와 다르다'];
-  if (l.cells.some((r) => /[^ #.~]/.test(r))) bad.push('모르는 칸 글자가 있다');
+  if (l.cells.some((r) => /[^ #.~%^]/.test(r))) bad.push('모르는 칸 글자가 있다');
   const walk = (x: number, y: number): boolean => {
     const c = l.cells[y]?.[x];
     return c === FLOOR || c === YARD;

@@ -24,7 +24,7 @@ describe('출격 인원의 분대 혜택', () => {
     c.squads[0].points = SQUAD_LEVELS[3].points;
     const p = sortiePerks(campaignToBaseVm(c), own);
     expect(p.skill).toMatchObject({ on: true, rank: 2, level: 4 });
-    expect(p.skill.specialty?.skill.name).toBe('방전 폭풍');
+    expect(p.skill.specialty?.skill.name).toBe('공중 폭격');
     expect(p.command).toBeNull(); // 장교도 병장도 없다
     expect(p.rankBonus).toBeNull();
   });
@@ -61,7 +61,7 @@ describe('출격 인원의 분대 혜택', () => {
     const vm = campaignToBaseVm(named.campaign);
     const squad = vm.squads![0];
     expect(squadLeaderOf(vm, squad)?.id).toBe(own[1].id);
-    expect(sceneOrder(squadMembers(vm, squad), 6, own[1].id)[2]?.id).toBe(own[1].id);
+    expect(sceneOrder(squadMembers(vm, squad).slice(0, 6), 6, own[1].id)[2]?.id).toBe(own[1].id);
     expect(sortiePerks(vm, squadMembers(vm, squad)).command?.order.id).toBe('order_hold');
   });
 

@@ -4,6 +4,7 @@
 // - 전투는 돌리지 않는다: 지상 작전은 모두 성공, 공중전은 시드·ID 해시로 70% 격추라고 가정한다.
 // - 정책: 사건 카드는 첫 행동을 따른다. 작전은 스토리 → 추락·착륙 → 테러 → 협약 → 납치(공포가 높은 곳) → 자원·구조 순.
 // 결과는 상대 비교(변경 전/후)용이고 사람의 플레이를 대신하지 않는다.
+import { COMBAT_CLASSES } from '../src/content/classes';
 import { writeFileSync } from 'node:fs';
 import { it } from 'vitest';
 import { advanceCommand, createCommandClock, pruneAlerts, airResultAlert, newStoryAlerts, regionName, returnAlerts } from '../src/app/commandAdapter';
@@ -70,7 +71,7 @@ function report(c: CampaignState, offer: MissionOffer, ids: string[]): MissionRe
 /** 기지 일: 병과 선택, 연구 하나 진행(스토리 우선), 관문 시설 착공 */
 function basePhase(c: CampaignState, say: (s: string) => void): CampaignState {
   for (const id of pendingClassChoices(c)) {
-    const r = chooseClass(c, id, (['assault', 'heavy', 'sniper', 'support'] as const)[hash(id) % 4]);
+    const r = chooseClass(c, id, COMBAT_CLASSES[hash(id) % COMBAT_CLASSES.length]);
     if (r.ok) c = r.campaign;
   }
   // 상황 사건: 낼 수 있으면 첫 선택지, 아니면 넘긴다

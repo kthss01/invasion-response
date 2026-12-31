@@ -6,7 +6,7 @@ import { GENERAL_EXTRA_REWARDS, STORY_CHAPTER_COUNT, STORY_MISSIONS, storyMissio
 import type { StoryMissionDef } from '../content/missions';
 import { MISSION_HOURS, findEnemyResearch, isStoreKey } from '../content/research';
 import { RESCUE_SUPPORT } from '../content/rescue';
-import { RESOURCE_MISSION } from '../content/strategy';
+import { PANIC, RESOURCE_MISSION } from '../content/strategy';
 import { GROUND_THREAT } from '../content/ufos';
 import { GENE_FX, hasGene } from '../content/genes';
 import { gelCansFor } from './gel';
@@ -27,7 +27,7 @@ import { gainPsi } from './psiTalent';
 import { nextRng } from './random';
 import type { Rng } from '../core/rng';
 import { addCandidates, isSupportSoldier, supportCount, supportSquad } from './rescue';
-import { createAbductionGroup, ensureRescueMission, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
+import { applyPanic, createAbductionGroup, ensureRescueMission, ignoreAbductionGroup, missionResultPanic, missionRewards, syncThreat } from './strategy';
 import type { StrategyEvent } from './strategy';
 import type { CampaignState, LeftBehind, MemorialEntry, MetaResult, MissionDebrief } from './types';
 
@@ -155,7 +155,7 @@ export function launchThreat(c: CampaignState, offer: MissionOffer): number {
 /** 미션 성공 시 더 받는 확장 재료 (일반 미션: 종류별 기본값 × 난이도). 스토리 미션의 보장 노획물은 StoryMissionDef.storyLoot */
 export function missionExtraRewards(offer: MissionOffer): ResourceBag {
   if (offer.story) return {};
-  if (offer.origin === 'crash' || offer.origin === 'landed' || offer.origin === 'debris') return crashSalvage(offer);
+  if (offer.origin === 'crash' || offer.origin === 'landed' || offer.origin === 'debris' || offer.origin === 'grounded') return crashSalvage(offer);
   if (offer.origin === 'supply' || offer.origin === 'salvage') return { ...RESOURCE_MISSION.extra[offer.origin] };
   const out: Record<string, number> = {};
   for (const [k, v] of Object.entries(GENERAL_EXTRA_REWARDS[offer.kind])) {
@@ -414,7 +414,12 @@ export function applyMissionReport(campaign: CampaignState, raw: MissionReport):
   applyLoot(c, report, offer, debrief);
   if (!offer.story && offer.kind === 'rescue' && report.rescue) {
     const candidates = addCandidates(c, offer, report);
-    debrief.rescue = { total: cleanCount(report.rescue.total), lost: cleanCount(report.rescue.lost), candidates: structuredClone(candidates) };
+    const lost = cleanCount(report.rescue.lost);
+    debrief.rescue = { total: cleanCount(report.rescue.total), lost, candidates: structuredClone(candidates) };
+    // 구조 요청에 나가 거의 다 잃으면 그 지역이 동요한다. 다른 작전은 자기 결과의 공포가 따로 있다 (결정 116)
+    if (offer.origin === 'rescue' && offer.regionId !== undefined && lost >= PANIC.civiliansLostAt) {
+      applyPanic(c, { kind: 'civiliansLost', regionId: offer.regionId }, debrief.strategyEvents);
+    }
   }
 
   // 5) 스토리

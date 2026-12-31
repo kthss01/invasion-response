@@ -51,13 +51,13 @@ await startNewCampaign(page);
 const ids = await page.evaluate(() => {
   const c = window.__sl.app.flow.campaign;
   const [a, b, d, e] = c.roster;
-  Object.assign(a, { classId: 'support', rank: 3, xp: 400, abilities: ['support_medic_kit', 'support_field_command', 'support_combat_stim'], maxHp: 134, defense: 0, fatigue: 80 });
+  Object.assign(a, { classId: 'support', rank: 3, xp: 400, abilities: ['support_medic_kit', 'support_combat_stim'], maxHp: 134, defense: 0, fatigue: 80 });
   a.loadout = { weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_top', items: ['vest'] };
   Object.assign(b, { classId: 'heavy', rank: 2, xp: 200, abilities: [], maxHp: 120, defense: 5 });
   b.loadout = { weaponTier: 'conventional', gun: 'hmg', armor: 'armor_alloy', items: ['medkit'] };
   Object.assign(d, { classId: 'rookie', xp: 200 });
   Object.assign(e, { classId: 'assault', rank: 1, xp: 110, abilities: [] });
-  c.inventory = { ...c.inventory, armor_reinforced: 2, armor_alloy: 2, armor_top: 1, vest: 2, carapace_plate: 1, medkit: 3 };
+  c.inventory = { ...c.inventory, armor_reinforced: 2, armor_alloy: 2, armor_top: 1, vest: 2, carapace_shield: 1, medkit: 3 };
   c.stores.gel = 60;
   c.materials.sample = 400;
   c.materials.alloy = 400;
@@ -86,7 +86,7 @@ for (const [w, h] of [[1366, 768], [1280, 720]]) {
     await row(ids[0]);
     const medic = await look('barracks-medic');
     check(`${tag} 병영: 칸 그림 ${on ? '있음' : '없음'}`, ((await page.locator('.barracks .cell-pips').count()) > 0) === on);
-    check(`${tag} 병영: 의무병 능력 이름`, medic.includes('방호 자극제') === on);
+    check(`${tag} 병영: 의무병 능력 이름`, medic.includes('방호 자극제')); // 이름은 규칙과 상관없이 같다 (19 문서 2절)
     await row(ids[1]);
     await look('barracks-heavy');
     await page.locator('.barracks .open-loadout').click();
@@ -113,7 +113,7 @@ for (const [w, h] of [[1366, 768], [1280, 720]]) {
     await look('barracks-stats');
     await page.locator('.barracks .open-skilltree').click();
     const tree = await look('skilltree');
-    check(`${tag} 스킬 트리: 의무병 갈래 이름`, tree.includes('보호·강화') === on);
+    check(`${tag} 스킬 트리: 의무병 갈래 이름`, tree.includes('치료 드론') && tree.includes('공격 드론'));
     await page.keyboard.press('Escape');
     await toBase('squads');
     await look('squads');

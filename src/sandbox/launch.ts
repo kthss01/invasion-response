@@ -143,19 +143,19 @@ export function sandboxOffer(g: SandboxGroundConfig): MissionOffer {
   }
   const defend = defendIdOf(g.mission);
   if (defend) return { ...base, id: 'sandbox-mission', kind: 'defend', title: SANDBOX_DEFEND_NAMES[defend], story: false };
-  if (g.mission === 'crash' || g.mission === 'debris') {
-    // 추락지와 잔해 지대는 회수 작전이다 (04 4.11). 난이도는 비행체 등급표를 따른다
-    const crash = g.mission === 'crash';
+  if (g.mission === 'crash' || g.mission === 'debris' || g.mission === 'grounded') {
+    // 추락지와 잔해 지대는 회수, 불시착은 돌입 작전이다 (04 4.11, 19 문서 12절). 난이도는 비행체 등급표를 따른다
+    const debris = g.mission === 'debris';
     return {
       ...base,
-      difficulty: (crash ? CRASH_SITES : DEBRIS_FIELDS)[g.ufoClass].difficulty,
+      difficulty: (debris ? DEBRIS_FIELDS : CRASH_SITES)[g.ufoClass].difficulty,
       id: 'sandbox-mission',
-      kind: 'recover' satisfies MissionKind,
-      title: crash ? '시험 작전 · 추락지 회수' : '시험 작전 · 잔해 회수',
+      kind: (g.mission === 'grounded' ? 'raid' : 'recover') satisfies MissionKind,
+      title: `시험 작전 · ${{ crash: '추락지 회수', debris: '잔해 회수', grounded: '불시착 강습' }[g.mission]}`,
       story: false,
       origin: g.mission,
       ufoClass: g.ufoClass,
-      ...(crash ? { salvageFrac: 0.5 } : {}),
+      ...(debris ? {} : { salvageFrac: g.mission === 'grounded' ? 1 : 0.5 }),
     };
   }
   if (g.mission.startsWith('covert:')) {

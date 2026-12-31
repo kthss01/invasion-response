@@ -2,12 +2,14 @@
 // 공정성: 조준 예고 시작 시 방향을 고정하고(예고 중 재조준 없음), 예고 동안 정지한다. 보스 돌진 예고와 같은 원칙.
 import { distSq } from '../core/math';
 import { enemyTarget } from './enemies';
+import { shotHitsCivilian } from './civilians';
 import { shotHitsDevice } from './defend';
 import { shotHitsVehicle } from './escort';
 import { shotHitsAlly } from './garrison';
 import { softenShot } from './shiftHorde';
 import { damageSoldier } from './squad';
 import { plateStopsShot } from './gear';
+import { shieldStopsShot } from './shield';
 import { glidesOnGround } from './gliders';
 import { isPsiHeld, wardStopsShot } from './psi';
 import { isLost } from './crowdControl';
@@ -86,17 +88,21 @@ export function updateEnemyShots(state: RunState, dt: number): void {
         s.alive = false; // 전개 장갑판
         break;
       }
+      if (shieldStopsShot(state, s)) {
+        s.alive = false; // 대원이 든 방패
+        break;
+      }
       for (const p of state.squad) {
         if (p.state !== 'active') continue;
         const rr = p.radius + s.radius;
         if (distSq(s.x, s.y, p.x, p.y) < rr * rr) {
           softenShot(state, p, s);
-          damageSoldier(state, p, s.damage, true, s.heavy === true); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
+          damageSoldier(state, p, s.damage, true, s.heavy === true, 'shot'); // 무적 중이면 피해 없이 탄만 사라진다. 원거리 피해(연막 감소)
           s.alive = false;
           break;
         }
       }
-      if (s.alive && (shotHitsVehicle(state, s) || shotHitsAlly(state, s) || shotHitsDevice(state, s))) s.alive = false;
+      if (s.alive && (shotHitsVehicle(state, s) || shotHitsAlly(state, s) || shotHitsDevice(state, s) || shotHitsCivilian(state, s))) s.alive = false;
       // 대원 판정이 먼저다: 엄폐물에 붙어 있어도 이미 닿은 탄은 맞는다
       if (!s.alive || !state.cover) continue;
       const inside = state.cover.at(s.x, s.y);

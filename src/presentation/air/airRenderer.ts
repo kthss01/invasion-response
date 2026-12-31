@@ -229,7 +229,7 @@ export class AirRenderer {
           this.banner('접촉 상실 — 비행체 이탈 중', 2.5, C.danger);
           break;
         case 'bossDestroyed':
-          this.banner(ev.fall === 'breakup' ? '모선 폭파 — 잔해가 흩어진다 (Space 건너뛰기)' : '모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
+          this.banner(ev.fall === 'breakup' ? '모선 폭파 — 잔해가 흩어진다 (Space 건너뛰기)' : ev.fall === 'landing' ? '모선 격추 — 불시착한다 (Space 건너뛰기)' : '모선 격추 — 추락 중 (Space 건너뛰기)', 3.4, C.good);
           break;
         case 'bossBrokeUp':
           // 공중 폭파: 섬광, 하늘에 퍼지는 고리 두 겹, 사방으로 튀는 부스러기. 불덩이는 같은 틱의 explosion 이,
@@ -244,6 +244,14 @@ export class AirRenderer {
           this.banner(ev.on ? '미사일 보류 — 포로 끝내면 추락한다' : '미사일 보류 해제 — 자동 발사', 1.8, C.friendly);
           break;
         case 'bossCrashed':
+          if (ev.soft) {
+            // 불시착: 터지지 않고 흙먼지를 길게 일으키며 내려앉는다
+            this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 1.1, size: ev.radius * 1.3, color: '#c8b8a0' });
+            this.trails.scatter('alien', ev.x, ev.y, Math.round(8 * fxScale()), 150);
+            this.shake = Math.max(this.shake, 0.4);
+            this.banner('불시착 확인 — 승무원 생존, 지도에 강습 작전 표시', 2.4, C.good);
+            break;
+          }
           // 지면 충돌 (결정 48): 섬광·먼지 고리·큰 흔들림
           this.push({ kind: 'flash', x: 0, y: 0, life: 0.25, size: 1, color: '#fff6c8' });
           this.push({ kind: 'ring', x: ev.x, y: ev.y, life: 0.9, size: ev.radius * 1.6, color: '#c8b8a0' });
@@ -953,10 +961,11 @@ export class AirRenderer {
   /** 격추된 선체에 불이 번진다. heat 0~1 만큼 불이 는다. tilt 는 모선 그림의 기울기 칸(−2~2), scale 은 고도에 따른 크기 */
   private drawBurningHull(state: AirState, b: NonNullable<AirState['boss']>, tilt: number, scale: number, heat: number, t: number): void {
     const ctx = this.ctx;
+    const soft = b.fall === 'landing'; // 불시착은 선체가 거의 온전하다: 덜 부서지고 불도 하나만 붙는다
     if (this.art) {
-      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt, hpFrac: 0 }, b.x, b.y, 'normal', scale);
+      this.art.boss(ctx, state.ufo.id, b.radius, { clock: t, tilt, hpFrac: soft ? 0.5 : 0 }, b.x, b.y, 'normal', scale);
       // 선체에 붙은 불: 자리는 고정이고 하나씩 는다
-      const lit = Math.ceil(heat * HULL_FIRES.length);
+      const lit = soft ? Math.min(1, Math.ceil(heat)) : Math.ceil(heat * HULL_FIRES.length);
       for (let i = 0; i < lit; i++) {
         const [fx, fy] = HULL_FIRES[i];
         this.art.fire(ctx, b.x + fx * b.radius * scale, b.y + fy * b.radius * scale - 8, t, i * 1.7);

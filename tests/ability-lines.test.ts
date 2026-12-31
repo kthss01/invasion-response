@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BALANCE, type Balance } from '../src/content/balance';
 import { ABILITIES, CLASS_LINES, COMBAT_CLASSES, abilitiesForLines, abilityOptions } from '../src/content/classes';
-import { abilityCooldownMul, abilityMobilityMul, abilityState, enemySpeedMul, quickRecoverDamageMul } from '../src/simulation/abilities';
+import { abilityCooldownMul, abilityState, enemySpeedMul } from '../src/simulation/abilities';
 import { damageEnemy } from '../src/simulation/combat';
 import { createRangedEnemy } from '../src/simulation/enemies';
 import { step } from '../src/simulation/simulation';
@@ -26,23 +26,23 @@ const one = (classId: ClassId, abilities: string[], b = still(noFire), extra: Pa
   squadRun(b, [soldier({ classId, rank: 7, abilities, ...extra })]);
 
 describe('능력 데이터 (결정 54)', () => {
-  it('2~6계급은 갈래 0 하나, 갈래 1 하나씩이고 고정 계급은 갈래가 없다', () => {
+  it('2~6계급은 갈래 0 하나, 갈래 1 하나씩이고 2~7계급은 두 갈래, 일병은 고정', () => {
     for (const cls of COMBAT_CLASSES) {
       expect(CLASS_LINES[cls]).toHaveLength(2);
-      for (let r = 2; r <= 6; r++) {
+      for (let r = 2; r <= 7; r++) {
         expect(abilityOptions(cls, r as RankIndex).map((a) => a.line), `${cls} ${r}`).toEqual([0, 1]);
       }
-      for (const r of [1, 7] as RankIndex[]) for (const a of abilityOptions(cls, r)) expect(a.line).toBeUndefined();
+      expect(abilityOptions(cls, 1).map((a) => a.line), cls).toEqual([undefined]);
     }
   });
 
   it('단순 수치 능력은 행동형 능력으로 바뀌었다', () => {
     const ids = new Set(ABILITIES.map((a) => a.id));
-    for (const gone of ['assault_tough', 'assault_quick_hands', 'assault_plating', 'heavy_long_burst', 'heavy_bulwark', 'sniper_swift_reload', 'sniper_quick_hands']) {
+    for (const gone of ['assault_tough', 'assault_quick_hands', 'assault_plating', 'heavy_long_burst', 'heavy_bulwark', 'sniper_swift_reload', 'sniper_quick_hands', 'assault_dash', 'support_field_command', 'support_quick_care', 'sniper_far_sight']) {
       expect(ids.has(gone), gone).toBe(false);
       expect(BALANCE.abilities[gone], gone).toBeUndefined();
     }
-    for (const id of ['assault_grit', 'assault_hit_and_run', 'assault_counter', 'heavy_spin_up', 'heavy_suppress', 'sniper_stagger', 'sniper_execute']) expect(ids.has(id), id).toBe(true);
+    for (const id of ['assault_grit', 'assault_counter', 'heavy_spin_up', 'heavy_suppress', 'sniper_stagger', 'sniper_execute']) expect(ids.has(id), id).toBe(true);
   });
 
   it('총기 궁합은 아는 계열만 쓰고 설명이 있다', () => {
@@ -55,92 +55,6 @@ describe('능력 데이터 (결정 54)', () => {
 });
 
 describe('돌격병 갈래', () => {
-  it('돌파 사격: 반경 150 안에서 맞은 적을 밀어낸다', () => {
-    const pushed = (abilities: string[]) => {
-      const s = one('assault', abilities, still());
-      const m = s.squad[0];
-      const e = addEnemy(s, 'brute', m.x + 100, m.y);
-      e.hp = e.maxHp = 1e6;
-      run(s, 0.3);
-      return e.x - (m.x + 100);
-    };
-    expect(pushed(['assault_breach_fire'])).toBeGreaterThan(pushed([]) + FX.breachPush.push - 1);
-  });
-
-  it('재빠른 몸놀림: 맞으면 1.5초 동안 이동 +25%, 이벤트는 켜질 때 한 번', () => {
-    const s = one('assault', ['assault_quick_recover']);
-    const m = s.squad[0];
-    expect(abilityMobilityMul(s, m)).toBe(1);
-    damageSoldier(s, m, 5);
-    expect(abilityMobilityMul(s, m)).toBeCloseTo(1 + FX.quickRecover.speedBonus, 6);
-    m.invuln = 0;
-    damageSoldier(s, m, 5);
-    expect(triggered(s, 'assault_quick_recover')).toHaveLength(1);
-    run(s, FX.quickRecover.sec + 0.1);
-    expect(abilityMobilityMul(s, m)).toBe(1);
-  });
-
-  it('재빠른 몸놀림: 빠져나오는 동안 받는 피해 −30% (2026-12-23)', () => {
-    const s = one('assault', ['assault_quick_recover']);
-    const m = s.squad[0];
-    m.hp = m.maxHp = 1000;
-    damageSoldier(s, m, 100); // 첫 피격은 감소 없음, 이 피격으로 켜진다
-    expect(m.hp).toBe(900);
-    m.invuln = 0;
-    damageSoldier(s, m, 100);
-    expect(m.hp).toBe(900 - Math.round(100 * (1 - FX.quickRecover.damageCut)));
-  });
-
-  it('재빠른 몸놀림: 반경 150 안에 적이 있는 동안 받는 피해 −15% (2026-12-24)', () => {
-    const s = one('assault', ['assault_quick_recover']);
-    const m = s.squad[0];
-    m.hp = m.maxHp = 1000;
-    const e = addEnemy(s, 'brute', m.x + 100, m.y);
-    e.hp = e.maxHp = 1e6;
-    step(s); // 공간 해시에 적을 넣는다
-    m.hp = 1000;
-    m.invuln = 0;
-    damageSoldier(s, m, 100);
-    expect(m.hp).toBe(1000 - Math.round(100 * (1 - FX.quickRecover.closeCut)));
-    // 다른 능력이면 감소 없음
-    const t = one('assault', ['assault_breach_fire']);
-    const n = t.squad[0];
-    n.hp = n.maxHp = 1000;
-    addEnemy(t, 'brute', n.x + 100, n.y).hp = 1e6;
-    step(t);
-    n.hp = 1000;
-    n.invuln = 0;
-    damageSoldier(t, n, 100);
-    expect(n.hp).toBe(900);
-  });
-
-  it('재빠른 몸놀림: 반경 150 안 동료도 받는 피해 −15%, 멀리 있는 동료는 그대로, 겹쳐도 한 번 (2026-12-24)', () => {
-    const s = squadRun(still(noFire), [
-      soldier({ id: 'a', classId: 'assault', rank: 7, abilities: ['assault_quick_recover'] }),
-      soldier({ id: 'b', classId: 'assault', rank: 7, abilities: ['assault_quick_recover'] }),
-      soldier({ id: 'h', classId: 'heavy', rank: 7, abilities: [] }),
-      soldier({ id: 'f', classId: 'sniper', rank: 7, abilities: [] }),
-    ]);
-    const [a, b, h, f] = s.squad;
-    a.x = 0; a.y = 0; b.x = 50; b.y = 0; h.x = 100; h.y = 0; f.x = 600; f.y = 0;
-    const e = addEnemy(s, 'brute', -80, 0);
-    e.hp = e.maxHp = 1e6;
-    step(s);
-    for (const m of [a, b, h, f]) {
-      m.x = m === a ? 0 : m === b ? 50 : m === h ? 100 : 600;
-      m.y = 0;
-    }
-    const cut = 1 - FX.quickRecover.closeCut;
-    expect(quickRecoverDamageMul(s, h)).toBeCloseTo(cut, 9); // 두 돌격병 곁이지만 한 번만
-    expect(quickRecoverDamageMul(s, f)).toBe(1);
-    expect(quickRecoverDamageMul(s, a)).toBeCloseTo(cut, 9);
-    // allyRadius 0: 자신만 (측정 비교용 끄기)
-    s.balance = structuredClone(s.balance);
-    s.balance.abilityFx.quickRecover.allyRadius = 0;
-    expect(quickRecoverDamageMul(s, h)).toBe(1);
-    expect(quickRecoverDamageMul(s, a)).toBeCloseTo(cut, 9);
-  });
-
   it('제압 사격: 기관총 기본 제압(×0.8)보다 강하게 묶는다', () => {
     expect(FX.pinning.slowMul).toBeLessThan(BALANCE.squadWeapons.mg.hitSlow!.mul);
     expect(FX.pinning.sec).toBeGreaterThan(BALANCE.squadWeapons.mg.hitSlow!.sec);
@@ -154,15 +68,6 @@ describe('돌격병 갈래', () => {
     expect(m.hp).toBe(50 + FX.grit.heal);
     damageEnemy(s, addEnemy(s, 'chaser', m.x + 400, m.y), 1e6, 0);
     expect(m.hp).toBe(50 + FX.grit.heal);
-  });
-
-  it('치고 빠지기: 처치하면 1초 동안 이동·연사 +25%', () => {
-    const s = one('assault', ['assault_hit_and_run']);
-    const m = s.squad[0];
-    damageEnemy(s, addEnemy(s, 'chaser', m.x + 400, m.y), 1e6, 0);
-    expect(abilityMobilityMul(s, m)).toBeCloseTo(1 + FX.hitAndRun.speedBonus, 6);
-    expect(abilityCooldownMul(s, m)).toBeCloseTo(1 / (1 + FX.hitAndRun.fireRateBonus), 6);
-    expect(triggered(s, 'assault_hit_and_run')).toHaveLength(1);
   });
 
   // 18 문서 1.1: 반경 110 → 150, 밀기 70 → 110. 밀기 무게를 따르므로 무거운 적이 아닌 추적체로 견준다 (전에는 거대체도 그대로 밀렸다)
@@ -182,21 +87,9 @@ describe('돌격병 갈래', () => {
     damageSoldier(s, m, 5);
     expect(near.hp).toBe(1000 - FX.counter.damage); // 쿨다운 중
   });
-
-  it('광란 돌격: 돌입 중 처치마다 돌입 +0.5초, 한 번에 최대 +3초', () => {
-    const s = one('assault', ['assault_close_quarters', 'assault_frenzy']);
-    const m = s.squad[0];
-    const cq = abilityState(m, 'assault_close_quarters')!;
-    damageEnemy(s, addEnemy(s, 'chaser', m.x + 400, m.y), 1e6, 0);
-    expect(cq.activeLeft).toBe(0); // 돌입 중이 아니면 없음
-    cq.activeLeft = 4;
-    for (let i = 0; i < 10; i++) damageEnemy(s, addEnemy(s, 'chaser', m.x + 400, m.y + i * 30), 1e6, 0);
-    expect(cq.activeLeft).toBeCloseTo(4 + FX.frenzy.maxExtraSec, 6);
-    expect(triggered(s, 'assault_frenzy')).toHaveLength(1);
-  });
 });
 
-describe('중화기병 기관총 갈래', () => {
+describe('기관총병', () => {
   const heavyRun = (abilities: string[], b = still()) =>
     squadRun(b, [soldier({ classId: 'heavy', rank: 7, abilities, loadout: { weaponTier: 'conventional', gun: 'lmg', armor: 'armor_basic', items: [] } })]);
 
@@ -221,8 +114,8 @@ describe('중화기병 기관총 갈래', () => {
     expect(m.fx.sustain).toBe(0);
   });
 
-  it('탄막: 기관총에 맞은 원거리 적은 조준이 끊기고 1.5초 동안 조준하지 못한다', () => {
-    const s = heavyRun(['heavy_suppress']);
+  it('제압 사격: 기관총에 맞은 원거리 적은 조준이 끊기고 1.5초 동안 조준하지 못한다', () => {
+    const s = heavyRun(['heavy_pinning_fire']);
     const m = s.squad[0];
     m.kitTimer = 1e9;
     const e = createRangedEnemy(s, 'spitter', m.x + 250, m.y);
@@ -236,7 +129,7 @@ describe('중화기병 기관총 갈래', () => {
     }
     expect(hit).toBe(true);
     expect(e.ranged!.mode).toBe('move');
-    // 탄막이 없는 기관총 사수는 조준을 막지 않는다
+    // 제압 사격이 없는 기관총 사수는 조준을 막지 않는다
     const p = heavyRun([]);
     p.squad[0].kitTimer = 1e9;
     const q = createRangedEnemy(p, 'spitter', p.squad[0].x + 250, p.squad[0].y);
@@ -300,17 +193,15 @@ describe('저격병 갈래', () => {
 });
 
 describe('abilitiesForLines (측정용 갈래 지정)', () => {
-  it('고정 계급은 모두, 2~6계급은 지정한 갈래', () => {
+  it('일병은 고정, 2~7계급은 지정한 갈래', () => {
     const all0 = abilitiesForLines('assault', 7, () => 0);
     expect(all0).toHaveLength(7);
     expect(all0[0]).toBe('assault_close_quarters');
     expect(all0.at(-1)).toBe('assault_spearhead');
-    for (const id of all0.slice(1, 6)) expect(ABILITIES.find((a) => a.id === id)!.line).toBe(0);
-    const mixed = abilitiesForLines('assault', 6, (r) => (r === 3 ? 1 : 0));
+    for (const id of all0.slice(1)) expect(ABILITIES.find((a) => a.id === id)!.line).toBe(0);
+    const mixed = abilitiesForLines('assault', 6, (r) => (r === 4 ? 1 : 0));
     expect(mixed).toContain('assault_grit');
     expect(mixed).toHaveLength(6);
-    // 의무병 일병은 고정 능력이 둘이다
-    expect(abilitiesForLines('support', 1, () => 0)).toHaveLength(2);
   });
 });
 

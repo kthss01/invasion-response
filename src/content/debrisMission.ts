@@ -32,6 +32,7 @@ export const DEBRIS_OPERATION: ChapterDef = {
     required: NEED,
     extra: { key: 'alloy', amount: 4 },
     allBonus: { key: 'rare', amount: 1 },
+    scatter: 'band', // 조각이 날아온 띠를 따라 앞뒤로 놓인다
     debrisDistMin: 500,
     debrisDistMax: 2100,
     extraDist: [3000, 4200],

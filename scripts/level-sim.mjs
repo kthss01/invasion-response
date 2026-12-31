@@ -1,6 +1,6 @@
 // 레벨 디자인 측정 (결정 53, docs/design/08-level-design.md). 캠페인 단계 × 작전을 여러 시드로 돌려 난이도 지표를 표로 낸다.
 // 실행: node scripts/level-sim.mjs --cells A1,B2 --seeds 12 --workers 3 [--bot novice|timid|still] [--classes assault,sniper] [--threat 3]
-//   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). A~G 는 월별 가정, P~T·p~t 는 실제 캠페인 60~210일의 상한·하한. all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy, Brescue)
+//   --cells   단계 글자 + 챕터 번호 (tools/level/stages.ts). A~G 는 월별 가정, P~T·p~t 는 실제 캠페인 60~210일의 상한·하한. all 이면 전체. 번호 대신 임무 종류를 쓰면 일반 작전 (예: Bdestroy, Brescue), 떨어진 비행체는 crash·debris·grounded:등급 (예: Ccrash:transport)
 //             칸마다 위협도를 다르게 주려면 C2@5 처럼 적는다 (--threat 보다 먼저)
 //   --from    첫 시드 (기본 1). 후보 고르기와 최종 확인에 다른 시드 묶음을 쓸 때
 //   --patch   수치 실험용 JSON 또는 JSON 파일: {"balance":{...},"chapters":{"1":{...}}}
@@ -172,6 +172,9 @@ if (results.some((r) => r.skillAt || r.orderAt)) {
       return has.length ? `${f(avg(has.map((r) => r[k].length)), 1)}번, 첫 ${f(avg(has.filter((r) => r[k].length).map((r) => r[k][0])))}초` : '-';
     };
     console.log(`${key}: ${line('skillAt')} / ${line('orderAt')} / 지휘 승계 ${f(avg(rs.map((r) => r.handovers ?? 0)), 2)}번`);
+    // 본부 지원이 처치에서 차지하는 몫. 보급은 장전 없이 쏘는 동안의 처치도 함께 적는다
+    const sup = rs.filter((r) => r.supportKills !== undefined);
+    if (sup.length) console.log(`  본부 지원의 처치 ${f(avg(sup.map((r) => r.supportKills)))} / 전체 ${f(avg(sup.map((r) => r.kills)))} = ${f((100 * sup.reduce((x, r) => x + r.supportKills, 0)) / Math.max(1, sup.reduce((x, r) => x + r.kills, 0)), 1)}%, 보급 중 처치 ${f((100 * sup.reduce((x, r) => x + r.supplyKills, 0)) / Math.max(1, sup.reduce((x, r) => x + r.kills, 0)), 1)}%`);
   }
 }
 if (results.some((r) => r.size)) {

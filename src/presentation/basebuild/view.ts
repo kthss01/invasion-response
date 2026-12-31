@@ -12,6 +12,7 @@ import {
   type BaseQuote,
 } from '../../meta/facilities';
 import { facilityPicture } from '../art/artView';
+import { rushButton } from '../progress/rushButton';
 import { cellStatus, dayLabel, facilityName, itemName, shortageText, type BaseBuildUiState, type BaseBuildViewModel } from './model';
 
 export interface BaseBuildCallbacks {
@@ -20,6 +21,8 @@ export interface BaseBuildCallbacks {
   onExcavate(floor: number, col: number): void;
   onBuild(floor: number, col: number, id: FacilityId): void;
   onCancel(jobId: number): void;
+  /** 공사를 서둘러 끝낸다 (결정 118) */
+  onRush?: (jobId: number) => void;
   onDismantleAsk(on: boolean): void;
   onDismantle(floor: number, col: number): void;
   /** 개발·미리보기 전용 시간 진행. 없으면 버튼을 그리지 않는다(시간은 지구본에서 흐른다) */
@@ -161,6 +164,8 @@ function renderPanel(vm: BaseBuildViewModel, ui: BaseBuildUiState, cb: BaseBuild
     row.append(button('취소 (전액 환불)', () => cb.onCancel(job.id), 'bb-cancel', false));
     row.dataset.job = String(job.id);
     panel.append(row);
+    const rush = vm.rush?.[`base:${job.id}`];
+    if (rush && cb.onRush) panel.append(rushButton(rush, () => cb.onRush?.(job.id)));
   }
 
   if (st.phase === 'rock') {

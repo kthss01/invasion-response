@@ -2,6 +2,7 @@
 // 벽은 밝은 윗면과 그 아래 어두운 앞면으로 높이를 보이고, 벽 아래 바닥에는 그림자를 얹는다. 문은 움직이므로 presentation/interiorView.ts 가 그린다.
 import { PIXEL } from '../content/visuals';
 import { CELL, FLOOR, YARD, type InteriorLayout } from '../interior/layout';
+import { LandingArt } from './interiorArt';
 import { hash3, rand3 } from './noise';
 import type { PixelBuf } from './pixelBuf';
 import { tint } from './props';
@@ -62,6 +63,10 @@ const FACE = 9;
 const SHADOW = 5;
 const PLATE = 2; // 바닥 판 한 장의 칸 수
 
+/** 불시착한 비행체: 바깥 마당이 함께 보이므로 안개를 옅고 무채색으로 둔다 */
+const LANDING_AMBIENCE: Ambience = { fog: 0x8f9ba6, fogAlpha: 0.05, mote: 0x9a988a, moteAlpha: 0.25, motes: 14, windX: 5, windY: 3 };
+const isLanding = (l: InteriorLayout): boolean => l.ufoClass !== undefined || l.outdoor === true;
+
 const pick = (v: number, t: Tones): number => (v < 0.45 ? t[0] : v < 0.78 ? t[1] : t[2]);
 
 export class InteriorScene extends Scene {
@@ -69,9 +74,12 @@ export class InteriorScene extends Scene {
   private readonly ox: number;
   private readonly oy: number;
   private readonly vents: Set<number>;
+  /** 불시착한 비행체 맵의 그림 (terrain/interiorArt.ts). 기존 실내 맵은 null 이고 아래 그림을 그대로 쓴다 */
+  private readonly art: LandingArt | null;
 
   constructor(seed: number, readonly layout: InteriorLayout) {
-    super(seed, STYLES[layout.skin].ambience);
+    super(seed, isLanding(layout) ? LANDING_AMBIENCE : STYLES[layout.skin].ambience);
+    this.art = isLanding(layout) ? new LandingArt(seed, layout) : null;
     this.st = STYLES[layout.skin];
     this.ox = Math.round(layout.originX / PIXEL.wuPerPx);
     this.oy = Math.round(layout.originY / PIXEL.wuPerPx);
@@ -84,6 +92,27 @@ export class InteriorScene extends Scene {
   }
 
   protected ground(b: PixelBuf): void {
+    const { st, layout } = this;
+    const n = b.size;
+    if (this.art) this.art.ground(b);
+    else this.plain(b);
+    for (const s of layout.covers) {
+      const w = s.w / PIXEL.wuPerPx;
+      const h = s.h / PIXEL.wuPerPx;
+      const x0 = Math.round((s.x - s.w / 2) / PIXEL.wuPerPx);
+      const y0 = Math.round((s.y - s.h / 2) / PIXEL.wuPerPx);
+      if (x0 > b.x0 + n || y0 > b.y0 + n || x0 + w < b.x0 || y0 + h + 3 < b.y0) continue;
+      if (this.art?.cover(b, s)) continue;
+      b.rect(x0 + 1, y0 + h - 1, w, 4, 0x000000, 0.35);
+      b.rect(x0 + 1, y0 + 2, w - 2, h - 3, tint(st.cover, 0.62));
+      b.rect(x0 + 1, y0 + 2, w - 2, h - 8, st.cover);
+      b.rect(x0 + 1, y0 + 2, w - 2, 1, tint(st.cover, 1.3));
+      for (let i = 9; i < w - 2; i += 10) b.rect(x0 + i, y0 + 3, 1, h - 5, tint(st.cover, 0.5));
+    }
+  }
+
+  /** 기존 실내 맵(비행체 돌입·기지)의 바닥과 벽 */
+  private plain(b: PixelBuf): void {
     const { st, ox, oy, layout } = this;
     const n = b.size;
     const noise = b.noise(0, 26, this.seed ^ 0x41);
@@ -124,25 +153,13 @@ export class InteriorScene extends Scene {
         b.px(b.x0 + c, b.y0 + r, color);
       }
     }
-    for (const s of layout.covers) {
-      const w = s.w / PIXEL.wuPerPx;
-      const h = s.h / PIXEL.wuPerPx;
-      const x0 = Math.round((s.x - s.w / 2) / PIXEL.wuPerPx);
-      const y0 = Math.round((s.y - s.h / 2) / PIXEL.wuPerPx);
-      if (x0 > b.x0 + n || y0 > b.y0 + n || x0 + w < b.x0 || y0 + h + 3 < b.y0) continue;
-      b.rect(x0 + 1, y0 + h - 1, w, 4, 0x000000, 0.35);
-      b.rect(x0 + 1, y0 + 2, w - 2, h - 3, tint(st.cover, 0.62));
-      b.rect(x0 + 1, y0 + 2, w - 2, h - 8, st.cover);
-      b.rect(x0 + 1, y0 + 2, w - 2, 1, tint(st.cover, 1.3));
-      for (let i = 9; i < w - 2; i += 10) b.rect(x0 + i, y0 + 3, 1, h - 5, tint(st.cover, 0.5));
-    }
   }
 
-  protected cellsIn(): [number, number][] {
-    return [];
+  protected cellsIn(x0: number, y0: number, x1: number, y1: number): [number, number][] {
+    return this.art ? this.art.cellsIn(x0, y0, x1, y1) : [];
   }
 
-  protected populate(): Feature[] {
-    return [];
+  protected populate(i: number, j: number): Feature[] {
+    return this.art ? this.art.populate(i, j) : [];
   }
 }

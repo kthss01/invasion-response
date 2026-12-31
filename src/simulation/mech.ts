@@ -209,11 +209,12 @@ function updateFront(state: RunState, f: MechFx): void {
 
 // ─── 피해와 조준 ──────────────────────────────────────
 
-/** 대원이 받는 피해 배율: 기갑병의 흔적 능력 (돌격 = 자기 접촉 피해, 중화기 = 뒤쪽 대원, 의무 = 주변). 같은 흔적은 겹치지 않는다 */
+/** 대원이 받는 피해 배율: 기갑병의 흔적 능력 (돌격 = 자기 접촉 피해, 로켓 = 자기 원거리 피해, 기관총 = 뒤쪽 대원, 의무 = 주변). 같은 흔적은 겹치지 않는다 */
 export function mechDamageMul(state: RunState, s: Soldier, ranged: boolean): number {
   if (!state.mechFx) return 1;
   const t = state.balance.mech.trace;
   let mul = inSuit(s) && !ranged && hasAbility(s, 'mech_trace_assault') ? 1 - t.assaultMeleeCut : 1;
+  if (inSuit(s) && ranged && hasAbility(s, 'mech_trace_rocketeer')) mul *= 1 - t.rocketeerRangedCut;
   let back = false;
   let zone = false;
   for (const o of state.squad) {
@@ -228,8 +229,9 @@ export function mechDamageMul(state: RunState, s: Soldier, ranged: boolean): num
   return mul;
 }
 
-/** 고정 조준(저격병의 흔적): 멈춰서 쏘면 덜 퍼진다 */
+/** 고정 조준(저격병의 흔적): 멈춰서 쏘면 덜 퍼진다. 이동 사격(보병의 흔적): 걸으면서 쏘면 덜 퍼진다 */
 export function mechSpreadMul(state: RunState, s: Soldier): number {
+  if (s.mech && s.stillTime <= 0 && hasAbility(s, 'mech_trace_infantry')) return state.balance.mech.trace.infantryMoveSpreadMul;
   return s.mech && s.stillTime > 0 && hasAbility(s, 'mech_trace_sniper') ? state.balance.mech.trace.sniperSpreadMul : 1;
 }
 
@@ -642,7 +644,7 @@ export function repairMech(state: RunState, s: Soldier): boolean {
 }
 
 function advanceRepair(state: RunState, s: Soldier, amount: number): void {
-  s.mech!.repair += amount;
+  s.mech!.repair += amount * (hasAbility(s, 'mech_trace_engineer') ? state.balance.mech.trace.engineerRepairMul : 1);
   if (s.mech!.repair >= 1) repairMech(state, s);
 }
 

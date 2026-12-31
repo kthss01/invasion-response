@@ -10,7 +10,6 @@ import { INCIDENTS } from '../src/content/incidents';
 import { LINE_MASTERY, tierDamageText } from '../src/content/lineMastery';
 import { findPsiAbility } from '../src/content/psi';
 import { STRATEGY_REGIONS } from '../src/content/strategy';
-import { SHIFT } from '../src/content/survivorShift';
 import { fillWord, josa, withJosa } from '../src/core/josa';
 import { RULE_HELP } from '../src/presentation/sandbox/scenarioView';
 
@@ -58,7 +57,6 @@ describe('능력 글의 말과 수치', () => {
   it('무기 단계를 따르는 피해는 실제 숫자로 적는다', () => {
     const mul = BALANCE.weaponTiers;
     expect(tierDamageText(20)).toBe(`20 (레이저 ${Math.round(20 * mul.laser.damageMul)}, 펄스 ${Math.round(20 * mul.pulse.damageMul)})`);
-    expect(ABILITIES.find((a) => a.id === 'assault_counter')!.description).toContain(`피해 ${tierDamageText(20)}`);
     const all = [...ABILITIES.map((a) => a.description), ...Object.values(LINE_MASTERY).flatMap((ls) => ls.flatMap((l) => l.stages))];
     for (const t of all) expect(t).not.toContain('무기 단계');
   });
@@ -76,9 +74,9 @@ describe('능력 글의 말과 수치', () => {
     for (const f of sources()) expect(readFileSync(f, 'utf8'), f).not.toContain('후송기');
   });
 
-  it('시험 규칙의 도움말은 병장의 대행과 전술 간격을 규칙대로 적는다', () => {
+  it('시험 규칙의 도움말은 병장의 대행과 고르는 것 두 가지를 규칙대로 적는다', () => {
     expect(RULE_HELP.orders).toContain(`${RANK_NAMES[COMMAND.succession.minRank]}이 대행`);
     expect(RANK_NAMES[COMMAND.succession.minRank]).toBe('병장');
-    expect(RULE_HELP.shift).toContain(`${SHIFT.level.tacticEvery}레벨마다`);
+    expect(RULE_HELP.shift).toContain('지원 화기와 강화');
   });
 });

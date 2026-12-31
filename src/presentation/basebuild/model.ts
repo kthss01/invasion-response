@@ -3,6 +3,7 @@
 import { FACILITY_ITEM_NAMES, SHAFT_COL, facilityDef, type FacilityId } from '../../content/facilities';
 import { cellAt, jobsAt, quoteExcavate, type BaseJob, type BaseLayout, type BaseShortage, type BuildContext } from '../../meta/facilities';
 import type { EnhanceKind } from '../../squad/contract';
+import type { ProgressRush } from '../progress/model';
 
 export interface BaseBuildViewModel {
   layout: BaseLayout;
@@ -13,6 +14,8 @@ export interface BaseBuildViewModel {
   satellitesUsed?: number;
   /** 지금 기지에서 돌아가는 일 (연구·제작·포로). 없으면 해당 방은 조명을 낮춘 대기 상태로 그린다 (결정 57) */
   activity?: BaseActivity;
+  /** 서둘러 끝낼 수 있는 공사의 값 (결정 118). 열쇠 `base:<작업 id>` */
+  rush?: Readonly<Record<string, ProgressRush>>;
 }
 
 /** 단면도 연출용 기지 활동 상태. 캠페인 화면이 연구 진행·제작 주문·수용 포로로 채운다 */

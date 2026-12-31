@@ -42,8 +42,8 @@ await page.evaluate(() => {
   const base = st.squad[0];
   const specs = [
     { name: '한서윤', nickname: '망치', classId: 'heavy', rank: 5, weapon: 'mg', abilities: ['heavy_rocket_launcher', 'heavy_wide_blast', 'heavy_extra_rocket', 'heavy_spin_up'], items: { grenade: 0 } },
-    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_breach_fire', 'assault_dash', 'assault_hold_on'], items: {} },
-    { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_far_sight', 'sniper_priority'], items: {} },
+    { name: '박도현', nickname: '돌풍', classId: 'assault', rank: 3, weapon: 'shotgun', abilities: ['assault_slug', 'assault_grit', 'assault_hold_on'], items: {} },
+    { name: '이지안', nickname: '매눈', classId: 'sniper', rank: 4, weapon: 'sniperRifle', abilities: ['sniper_pierce', 'sniper_mark', 'sniper_finisher'], items: {} },
     { name: '최하린', classId: 'support', rank: 2, weapon: 'rifle', abilities: ['support_field_care'], items: { medkit: 0 } },
     { name: '정우진', classId: 'rookie', rank: 0, weapon: 'rifle', abilities: [], items: {} },
     { name: '강민서', classId: 'assault', rank: 1, weapon: 'shotgun', abilities: [], items: { grenade: 100 } },
@@ -78,9 +78,9 @@ check('계급장: 장교 금색 사각 2개(중위), 사병 갈매기 2줄(상�
 check('초상 캔버스', (await page.locator('.sb-card .sb-por canvas').count()) === 6);
 check('병과 표식', (await cards.nth(2).locator('.sb-cls').textContent()) === '저격');
 {
-  // 결정 54(병과 능력 두 갈래 재설계): 로켓은 heavy_rocket_launcher 능력(쿨다운). 없어진 heavy_bulwark 대신 갈래 능력
+  // 결정 54(병과 능력 두 갈래 재설계): 쿨다운 능력 하나와 늘 켜진 능력 셋
   const ab = { all: await cards.nth(0).locator('.sb-ab').count(), active: await cards.nth(0).locator('.sb-ab:not(.passive)').count() };
-  check('능력 아이콘: 중화기 로켓 쿨다운 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
+  check('능력 아이콘: 쿨다운 하나 + 능력 (최대 4)', ab.all === 4 && ab.active === 1, JSON.stringify(ab));
 }
 check('소형 장비 재사용 시간 (준비됨 ✓, 남은 초)', (await cards.nth(0).locator('.sb-item.it-grenade').textContent()) === '✓' && Number(await cards.nth(5).locator('.sb-item.it-grenade').textContent()) > 90 && (await cards.nth(3).locator('.sb-item.it-medkit').count()) === 1);
 check('처치 수', (await cards.nth(0).locator('.sb-kills').textContent()) === '0');
@@ -268,7 +268,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
   return off;
 }));
 
-// ---------- 결정 54 능력 표시: 반격 충격 쿨다운, 치고 빠지기 지속 효과, 가속 사격 3단계 최대 ----------
+// ---------- 결정 54 능력 표시: 반격 충격 쿨다운, 광란 사격 지속 효과, 가속 사격 3단계 최대 ----------
 {
   const r = await page.evaluate(() => {
     const sl = window.__sl;
@@ -277,7 +277,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     const base = st.squad[0];
     st.squad = [
       { classId: 'heavy', rank: 2, weapon: 'mg', gun: 'hmg', abilities: ['heavy_rocket_launcher', 'heavy_spin_up'] },
-      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', abilities: ['assault_counter', 'assault_hit_and_run', 'assault_quick_recover'] },
+      { classId: 'assault', rank: 5, weapon: 'shotgun', gun: 'pumpShotgun', abilities: ['assault_counter', 'assault_frenzy', 'assault_grit'] },
     ].map((sp, i) => Object.assign(structuredClone(base), sp, { index: i, id: `ab54-${i}`, name: ['한서윤', '박도현'][i] }));
     sl.app.pause();
     const [h, a] = st.squad;
@@ -288,7 +288,7 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     };
     put(h, 'heavy_spin_up', { stacks: 3 });
     put(a, 'assault_counter', { cooldownLeft: 2.5, cooldownMax: 5 });
-    put(a, 'assault_hit_and_run', { activeLeft: 0.8 });
+    put(a, 'assault_frenzy', { activeLeft: 0.8 });
     window.__slSquadBar.update(st);
     const cards = [...document.querySelectorAll('.squad-bar .sb-card')];
     return {
@@ -299,8 +299,8 @@ check('경계 부채꼴 설정 저장', await page.evaluate(() => {
     };
   });
   check(
-    '결정 54 능력: 가속 사격 3단계 최대 표시, 반격 충격 쿨다운, 치고 빠지기 지속 빛남',
-    r.cards === 2 && r.maxed === 1 && r.heavyNum === '3' && /cooldown/.test(r.assault[0]) && !/ready/.test(r.assault[0]) && /active/.test(r.assault[1]),
+    '결정 54 능력: 가속 사격 3단계 최대 표시, 반격 충격 쿨다운, 광란 사격 지속 빛남',
+    r.cards === 2 && r.maxed === 1 && r.heavyNum === '3' && /active/.test(r.assault[0]) && /cooldown/.test(r.assault[1]) && !/ready/.test(r.assault[1]),
     JSON.stringify(r),
   );
   await page.evaluate(() => {

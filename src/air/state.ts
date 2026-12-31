@@ -388,10 +388,10 @@ export type AirEvent =
   | { type: 'bossShieldDown' }
   | { type: 'bossPhase'; phase: number }
   | { type: 'bossEscaping' }
-  /** 격추. fall: 이어지는 연출이 추락인가 공중 폭파인가 */
+  /** 격추. fall: 이어지는 연출이 추락인가 불시착인가 공중 폭파인가 */
   | { type: 'bossDestroyed'; x: number; y: number; fall: FallKind }
   /** 추락한 모선이 지면에 닿음 (결정 48 추락 연출) */
-  | { type: 'bossCrashed'; x: number; y: number; radius: number }
+  | { type: 'bossCrashed'; x: number; y: number; radius: number; soft?: true }
   /** 공중 폭파: 선체가 부서져 잔해만 남음 (한 번) */
   | { type: 'bossBrokeUp'; x: number; y: number; radius: number }
   /** 추락·폭파 연출 건너뜀 */

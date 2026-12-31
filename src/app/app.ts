@@ -595,7 +595,7 @@ export class App {
           return false;
         }
         if (code === 'KeyR' && (e?.ctrlKey || e?.metaKey)) return false; // 새로 고침 단축키는 브라우저에 맡긴다
-        // 아이템 바 단축키(1~6, Shift+1~6), 분대 장전(R), 탈출 요청(X), 조준 취소(Esc) — 조준 중 Esc 는 일시정지보다 먼저
+        // 아이템 바 단축키(1~6, Shift+1~6), 분대 장전(R), 본부 지원(F), 탈출 요청(X), 조준 취소(Esc) — 조준 중 Esc 는 일시정지보다 먼저
         if (this.tactical.handleKey(code, e?.shiftKey ?? false)) return true;
         if (this.minimap.handleKey(code)) return true; // V: 미니맵 작게 → 크게 → 숨김
         if (isPauseKey) {

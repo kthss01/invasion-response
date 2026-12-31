@@ -188,13 +188,7 @@ export class CanvasStage implements Stage {
   }
 
   smoke(x: number, y: number, r: number, t: number, left = 5): void {
-    const state = { squadFx: { smokes: [{ x: x * 2, y: y * 2, radius: r * 2, left, reduction: 0.5 }], careLeft: 0, shelterLeft: 0 } } as unknown as RunState;
+    const state = { squadFx: { smokes: [{ x: x * 2, y: y * 2, radius: r * 2, left, reduction: 0.5 }] } } as unknown as RunState;
     this.world((g) => drawFieldFxOver(g, state, null, t, always));
-  }
-
-  shelter(x: number, ground: number, t: number): void {
-    const state = { squadFx: { smokes: [], careLeft: 0, shelterLeft: 5 } } as unknown as RunState;
-    const who = [{ x: x * 2, y: (ground - 10) * 2, life: 'active' }] as unknown as SoldierDrawState[];
-    this.world((g) => drawFieldFxOver(g, state, who, t, always));
   }
 }

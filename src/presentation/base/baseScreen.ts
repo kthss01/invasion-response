@@ -16,8 +16,10 @@ import type { LoadoutSlot } from '../loadout/model';
 import { EnhanceOverlay, type EnhanceActions } from '../enhance/view';
 import { SquadPicker } from './squadPicker';
 import type { CampaignState } from '../../meta/types';
+import type { RushTarget } from '../../meta/rush';
+import type { ProgressGo } from '../progress/model';
 import { HangarView } from '../hangar/hangarView';
-import { defaultSquadId, fillVacancies, keepSlots, squadNameOf, squadSlots } from '../squads/model';
+import { defaultSquadId, fillVacancies, keepSlots, squadNameOf, squadSlots, swapRested } from '../squads/model';
 
 export interface BaseActions {
   equip(soldierId: string, change: EquipChange): void;
@@ -47,6 +49,8 @@ export interface BaseActions {
   /** 격납고 메뉴에서 기체·파일럿이 바뀌었다 (결정 89). 규칙이 받아들인 새 캠페인을 넘긴다. 없으면 격납고 메뉴는 안내만 보인다 */
   hangarChange?(c: CampaignState): void;
   /** 개량 공방 과제 시작·취소 (squad-meta startFoundry·cancelFoundry). 없으면 버튼을 숨긴다 */
+  /** 서둘러 끝내기 (결정 118, 메타 rushFinish). 없으면 단추를 그리지 않는다 */
+  rush?(target: RushTarget): void;
   foundryStart?(id: string): void;
   foundryCancel?(id: string): void;
   /** 기갑병 (09 4절, 메타 convertToMech·cancelEnhance·buildSuit·upgradeCannon). 없으면 개조 칸을 그리지 않는다 */
@@ -69,6 +73,8 @@ export interface BaseActions {
     specialty(squadId: string, specialtyId: string): void;
     leader(squadId: string, soldierId: string | null): void;
     assign(soldierId: string, squadId: string | null): void;
+    /** 빈자리를 예비 인원으로 채운다 (메타 fillSquad) */
+    fill(squadId: string): void;
   };
   /** 일반 모집 신청 (결정 84, 메타 requestRecruit) */
   requestRecruit?(): void;
@@ -121,7 +127,7 @@ export class BaseScreen {
   private buildPanel(): HTMLElement | null {
     const b = this.actions.baseBuild;
     if (!this.vm?.base || !b) return null;
-    this.build ??= new BaseBuildScreen(this.host, b, true);
+    this.build ??= new BaseBuildScreen(this.host, { ...b, ...(this.actions.rush ? { rush: (id: number) => this.actions.rush?.({ kind: 'base', id }) } : {}) }, true);
     if (!this.build.visible) {
       this.build.show(this.vm.base);
       this.build.select(null);
@@ -132,6 +138,18 @@ export class BaseScreen {
   /** 연구실에서 그 연구의 보고서를 연다 */
   openResearch(researchId: string): void {
     this.setUi({ tab: 'lab', researchId, showMemorial: false });
+  }
+
+  /** 진행 상황에서 고른 일의 자리로 (결정 118): 작업대·연구·대원·기지 칸을 고른 채 연다 */
+  focusOn(go: ProgressGo): void {
+    this.setUi({
+      tab: go.tab,
+      showMemorial: false,
+      ...(go.engTab ? { engTab: go.engTab } : {}),
+      ...(go.researchId ? { researchId: go.researchId } : {}),
+      ...(go.soldierId ? { soldierId: go.soldierId, barracksView: 'soldiers' as const, classPick: null } : {}),
+    });
+    if (go.cell) this.build?.select(go.cell);
   }
 
   get visible(): boolean {
@@ -362,11 +380,14 @@ export class BaseScreen {
       onFillVacancies: () => {
         if (this.vm && this.ui?.squadId) this.setUi({ slots: fillVacancies(this.vm, this.ui.squadId, this.ui.slots) });
       },
+      onSwapRested: (slot) => {
+        if (this.vm && this.ui?.squadId) this.setUi({ slots: swapRested(this.vm, this.ui.squadId, this.ui.slots, slot) });
+      },
       onShowSoldier: (soldierId) => this.setUi({ tab: 'barracks', barracksView: 'soldiers', soldierId, showMemorial: false, classPick: null }),
       onRequestRecruit: a.requestRecruit ? () => a.requestRecruit?.() : undefined,
       onViewSquad: (viewSquadId) => this.setUi({ viewSquadId }),
       onSquadLaunch: (id) => this.pickSquad(id, { tab: 'launch' }),
-      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign, onSquadSpecialty: sq.specialty, onSquadLeader: sq.leader } : {}),
+      ...(sq ? { onSquadCreate: () => sq.create(), onSquadRename: sq.rename, onSquadDisband: sq.disband, onSquadEmblem: sq.emblem, onSquadAssign: sq.assign, onSquadSpecialty: sq.specialty, onSquadLeader: sq.leader, onSquadFill: sq.fill } : {}),
       onExit: () => a.exit(),
       buildPanel: () => this.buildPanel(),
       onOpenBuild: a.baseBuild ? () => this.setUi({ tab: 'hub', showMemorial: false }) : undefined,
@@ -377,6 +398,7 @@ export class BaseScreen {
         this.hangarPanel();
         this.hangar?.openPilot(id);
       },
+      onRush: a.rush ? (target) => a.rush?.(target) : undefined,
       onFoundryStart: a.foundryStart ? (id) => a.foundryStart?.(id) : undefined,
       onFoundryCancel: a.foundryCancel ? (id) => a.foundryCancel?.(id) : undefined,
       onMechConvert: a.mech ? (id, pick) => a.mech?.convert(id, pick) : undefined,

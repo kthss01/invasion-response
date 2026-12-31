@@ -410,11 +410,13 @@ describe('명령의 효과', () => {
 
   it('정신 연결: 흩어짐이 줄고 탄이 한 명을 더 뚫으며 정신 교란에 걸리지 않는다. 대위부터 더 오래 이어진다', () => {
     for (const [rank, sec] of [[4, 5], [6, 7]] as const) {
-      const s = field([man('l', 'sniper', rank, PSI), man('b', 'support', 1, { aim: 40 })]);
+      const s = field([man('l', 'sniper', rank, PSI), man('b', 'infantry', 1, { aim: 40 })]);
       ring(s, 12, 200);
+      s.squad[1].stillTime = 1;
       const spread = aimSpread(s, s.squad[1]);
       expect([orderPierce(s), orderGuardsMind(s)]).toEqual([0, false]);
       expect(order(s)?.id).toBe('order_link');
+      s.squad[1].stillTime = 1;
       expect(aimSpread(s, s.squad[1])).toBeCloseTo(spread * COMMAND.link.spreadMul, 9);
       expect([orderPierce(s), orderGuardsMind(s)]).toEqual([1, true]);
       run(s, sec - DT * 2);

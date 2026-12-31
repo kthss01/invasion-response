@@ -1,0 +1,56 @@
+/* 휴대폰(가로 760px 아래)의 기지 틀: 위 띠와 본문이 화면 너비를 넘지 않게 한다 (19 문서 8절의 분대·출격 준비 화면 확인에서 나온 것).
+   base.css 의 틀은 건드리지 않고, 좁은 화면에서만 덮어쓴다 */
+@media (max-width: 760px) {
+  .base {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .base-top {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    padding: 6px 10px;
+  }
+  .base-name {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .base-name strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .base-exit {
+    order: 1;
+    min-height: 40px;
+  }
+  .base-mats {
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    order: 2;
+    gap: 4px;
+    min-width: 0;
+  }
+  .base-mats .mat {
+    flex: 1 1 0;
+    min-width: 0;
+    padding-right: 6px;
+  }
+  .base-mats .mat-text {
+    min-width: 0;
+  }
+  .base-mats .mat-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .base-threat {
+    order: 3;
+    margin-left: 0;
+  }
+  .base-top > .chip {
+    order: 4;
+    margin-left: auto;
+  }
+  .base-main {
+    padding: 10px 10px 24px;
+  }
+}

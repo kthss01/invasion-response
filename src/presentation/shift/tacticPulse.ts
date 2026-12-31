@@ -3,7 +3,7 @@
 import type { TacticId } from '../../content/survivorShift';
 import type { GameEvent, TacticBlastSource } from '../../simulation/state';
 
-const BLAST: Partial<Record<TacticBlastSource, TacticId>> = { chain: 'chainBlast', shell: 'barrage', mine: 'mineTrail', missile: 'seekers', well: 'gravityWell' };
+const BLAST: Partial<Record<TacticBlastSource, TacticId>> = { chain: 'mineTrail', shell: 'barrage', mine: 'mineTrail', missile: 'seekers', well: 'gravityWell', fire: 'flameRing', droneShell: 'escortDrone' };
 
 const fired = new Set<TacticId>();
 
@@ -11,8 +11,10 @@ export function noteTacticFired(ev: GameEvent): void {
   let id: TacticId | undefined;
   if (ev.type === 'tacticLaunch') id = ev.id;
   else if (ev.type === 'tacticBlast') id = BLAST[ev.src];
-  else if (ev.type === 'tacticArc') id = 'arcBolt';
-  else if (ev.type === 'tacticBeam') id = 'lanceBeam';
+  else if (ev.type === 'tacticStrafe') id = 'arcBolt';
+  else if (ev.type === 'tacticFan') id = 'lanceBeam';
+  else if (ev.type === 'tacticBeam') id = 'jointFire';
+  else if (ev.type === 'droneShot') id = 'escortDrone';
   else if (ev.type === 'pulse') id = 'shockwave';
   else if (ev.type === 'tacticHeal') id = 'fieldAid';
   if (id) fired.add(id);

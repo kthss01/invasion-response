@@ -4,7 +4,7 @@
 import type { RankIndex } from '../squad/contract';
 import type { CombatRole } from './roles';
 
-export type CommandOrderId = 'order_charge' | 'order_fire' | 'order_focus' | 'order_hold' | 'order_cover' | 'order_link';
+export type CommandOrderId = 'order_charge' | 'order_fire' | 'order_focus' | 'order_hold' | 'order_cover' | 'order_link' | 'order_advance' | 'order_barrage' | 'order_fortify';
 
 export interface CommandOrderDef {
   id: CommandOrderId;
@@ -24,6 +24,14 @@ export const COMMAND_ORDERS: Readonly<Record<CombatRole, CommandOrderDef>> = {
     id: 'order_charge', role: 'assault', name: '돌격 앞으로', when: '적이 다가오면', sec: [4, 5],
     text: '분대가 빨라지고, 모두의 탄이 맞은 적을 밀어낸다', senior: '더 오래, 더 세게 밀어낸다',
   },
+  infantry: {
+    id: 'order_advance', role: 'infantry', name: '엄호 전진', when: '적이 몰리면', sec: [4, 6],
+    text: '모두가 빨라지고, 걸으며 쏴도 흔들리지 않으며, 장전이 짧아진다', senior: '더 오래 이어진다',
+  },
+  rocketeer: {
+    id: 'order_barrage', role: 'rocketeer', name: '화력 요청', when: '적이 몰리면', sec: [1.2, 2],
+    text: '적이 몰린 세 곳에 로켓이 잇달아 떨어진다', senior: '다섯 곳에 떨어진다',
+  },
   heavy: {
     id: 'order_fire', role: 'heavy', name: '전탄 발사', when: '적이 몰리면', sec: [3, 4],
     text: '모두의 탄창을 바로 채우고, 탄을 쓰지 않으면서 빠르게 쏜다', senior: '더 오래 쏜다',
@@ -35,6 +43,10 @@ export const COMMAND_ORDERS: Readonly<Record<CombatRole, CommandOrderDef>> = {
   support: {
     id: 'order_hold', role: 'support', name: '버텨라', when: '분대가 몰아 맞거나 쓰러질 위기면', sec: [4, 4],
     text: '잠깐 동안 아무도 마지막 칸을 잃지 않는다', senior: '끝날 때 가장 위험한 한 명이 한 칸 회복한다',
+  },
+  engineer: {
+    id: 'order_fortify', role: 'engineer', name: '진지 구축', when: '적이 가까이 몰리면', sec: [7, 7],
+    text: '분대 둘레에 방벽 세 장이 선다', senior: '모두에게 보호막도 준다',
   },
   mech: {
     id: 'order_cover', role: 'mech', name: '내 뒤로', when: '적이 가까이 몰리면', sec: [5, 5],
@@ -79,6 +91,9 @@ export const COMMAND = {
   hold: { lowCells: 1, lowFrac: 0.25, lowCount: 2, downedSec: 1, lossCells: 2, lossSec: 5, heal: [0, 1], healFrac: 0.15 },
   cover: { range: 220, count: 10, reach: 150, blocks: [2, 3] },
   link: { range: 300, count: 12, spreadMul: 0.3, pierce: 1 },
+  advance: { range: 300, count: 10, moveMul: 1.2, reloadMul: 0.5 },
+  barrage: { range: 440, count: 12, spots: [3, 5], gapSec: 0.4, radius: 75, damage: 45 },
+  fortify: { range: 220, count: 8, distance: 74 },
 };
 
 /** 다음 명령까지의 시간(초). commandBonusMul 은 캠페인 보정(개량 공방), acting 은 지휘 대행인가 */

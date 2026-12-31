@@ -10,14 +10,14 @@ import { recordRole } from '../../content/roles';
 import { SQUAD_LEVEL_MAX, SQUAD_POINTS, squadLevelProgress } from '../../content/squadLevels';
 import { SQUAD_SPECIALTIES, findSquadSpecialty } from '../../content/squadSpecialties';
 import { SQUAD_EMBLEMS, SQUAD_ROSTER } from '../../content/squads';
-import type { SoldierRecord } from '../../squad/contract';
+import { SQUAD_SIZE, type SoldierRecord } from '../../squad/contract';
 import { isOfficer, type BaseUiState, type BaseViewModel, type SquadView } from '../base/model';
 import { jobName } from '../base/mechView';
 import { button, classBadge, el, fatigueTag, rankBadge, rosterSubject, type BaseCallbacks, type BaseRenderOptions } from '../base/viewParts';
 import { sceneCanvas } from '../stage';
 import { squadEmblem } from './emblem';
 import { LEVEL_ICONS, squadIcon } from './icons';
-import { defaultSquadId, deployBlockText, levelCells, sceneOrder, squadLeaderOf, squadMembers, squadNameBlock, squadNameOf, squadPerksOf, type SortiePerks } from './model';
+import { crewAdvice, defaultSquadId, deployBlockText, levelCells, restText, rotationOf, sceneOrder, squadLeaderOf, squadMembers, squadNameBlock, squadNameOf, squadPerksOf, type SortiePerks } from './model';
 import { emblemColor, levelTag, orderWhen, skillRanks, skillWhen, squadCrest } from './perks';
 import { memberFigure, squadBackdrop } from './scene';
 
@@ -83,7 +83,14 @@ function memberPlace(s: SoldierRecord, squad: SquadView, lead: Lead, cb: BaseCal
   }
   const flags = el('span', 'sq-flags');
   flags.append(...stateFlags(s));
-  open.append(memberFigure(s), flags, namePlate(s, opts, undefined, false));
+  open.append(memberFigure(s), flags, namePlate(s, opts, restText(s) ?? undefined, false));
+  box.append(open, memberActs(s, squad, lead, cb));
+  return box;
+}
+
+/** 대원 아래의 단추: 분대장으로 임명(장교만), 예비 인원으로 빼기 */
+function memberActs(s: SoldierRecord, squad: SquadView, lead: Lead, cb: BaseCallbacks): HTMLElement {
+  const leader = s.id === lead.officer?.id;
   const acts = el('div', 'sq-acts');
   // 임명은 장교만. 이미 임명한 분대장에게는 달지 않는다 (되돌리기는 지휘 칸에 있다)
   if (isOfficer(s.rank) && !(leader && lead.named) && cb.onSquadLeader) {
@@ -95,7 +102,62 @@ function memberPlace(s: SoldierRecord, squad: SquadView, lead: Lead, cb: BaseCal
   const out = button('예비로 빼기', () => cb.onSquadAssign?.(s.id, null), 'sq-out', !cb.onSquadAssign);
   out.setAttribute('aria-label', `${s.name} 예비로 빼기`);
   acts.append(out);
-  box.append(open, acts);
+  return acts;
+}
+
+/**
+ * 교대조 자리의 대원 한 명: 긴 의자에 앉은 작은 그림 옆에 이름과 상태를 적는다.
+ * 쉬는 대원은 피로와 며칠 뒤 회복되는지를, 나갈 수 없는 대원(부상 등)은 그 까닭과 남은 기간을 보인다.
+ */
+function benchPlace(s: SoldierRecord, squad: SquadView, lead: Lead, cb: BaseCallbacks): HTMLElement {
+  const block = deployBlockText(s);
+  const leader = s.id === lead.officer?.id;
+  const box = el('div', `sq-member is-bench${block ? ' is-out' : ''}${leader ? ' is-leader' : ''}`);
+  box.dataset.soldier = s.id;
+  const open = button('', () => cb.onShowSoldier?.(s.id), 'sq-open', !cb.onShowSoldier);
+  open.title = `${s.name} ${jobName(s)} — 병영의 대원 창을 연다`;
+  const seat = el('span', 'sq-seat', undefined, { 'aria-hidden': 'true' });
+  seat.append(memberFigure(s));
+  const text = el('span', 'sq-plate-text');
+  const name = el('span', 'sq-name');
+  name.append(rankBadge(s.rank), el('strong', undefined, s.name));
+  if (leader) name.append(el('span', 'sq-mini-tag', '분대장', { title: lead.named ? '임명한 분대장' : '계급이 가장 높은 장교가 저절로 맡았다' }));
+  const job = el('span', 'sq-job');
+  job.append(classBadge(s.classId, s.enhance), el('span', undefined, RANK_NAMES[s.rank]));
+  // 상태 한 줄: 못 나가는 까닭 → 피로 단계 → 며칠 뒤 회복. 아무것도 없으면 "쉬는 중"
+  const state = el('span', 'sq-state');
+  const tired = fatigueTag(s);
+  const rest = restText(s);
+  if (block) state.append(el('span', 'sq-block', block));
+  if (tired) state.append(tired);
+  if (rest) state.append(el('span', 'sq-rest', rest));
+  if (!block && !tired) state.append(el('span', 'sq-rest is-ready', '쉬는 중 · 바로 나갈 수 있다'));
+  text.append(name, job, state);
+  open.append(seat, text);
+  box.append(open, memberActs(s, squad, lead, cb));
+  return box;
+}
+
+/** 빈자리 하나 (윤곽). 앞줄은 서 있는 윤곽, 교대조는 작은 윤곽 */
+function emptyPlace(text: string): HTMLElement {
+  const empty = el('div', 'sq-member is-empty');
+  empty.append(el('span', 'sq-ghost', undefined, { 'aria-hidden': 'true' }), el('span', 'sq-empty-text', text));
+  return empty;
+}
+
+/** 사람이 모자랄 때의 안내와 단추: 예비 인원으로 채우거나 병영으로 간다 */
+function crewNote(vm: BaseViewModel, squad: SquadView, cb: BaseCallbacks): HTMLElement | null {
+  const advice = crewAdvice(vm, squad);
+  if (!advice) return null;
+  const box = el('div', `sq-advice is-${advice.tone}`, undefined, { role: 'status' });
+  const text = el('p');
+  text.append(el('strong', undefined, advice.title), el('span', undefined, advice.text));
+  box.append(el('span', 'sq-advice-mark', advice.tone === 'note' ? 'i' : '!', { 'aria-hidden': 'true' }), text);
+  if (advice.act === 'fill') {
+    const b = button('예비 인원으로 채우기', () => cb.onSquadFill?.(squad.id), 'ui-btn sq-fill-crew', !cb.onSquadFill);
+    b.title = '덜 지친 예비 인원부터 이 분대의 빈자리에 배속한다';
+    box.append(b);
+  } else box.append(button('병영으로 가기', () => cb.onTab('barracks'), 'ui-btn sq-to-barracks'));
   return box;
 }
 
@@ -177,7 +239,10 @@ function disbandConfirm(squad: SquadView, cb: BaseCallbacks): HTMLElement {
   return box;
 }
 
-/** 분대원이 모여 선 그림. 분대장(없으면 지휘 대행)이 가운데 서고, 정원까지 빈자리는 윤곽으로 보인다 */
+/**
+ * 분대원이 모인 그림 (19 문서 8절). 앞줄에는 다음에 나가는 대원이 밝고 크게 서고(분대장이 가운데),
+ * 그 뒤 긴 의자에는 쉬는 교대조와 나갈 수 없는 대원이 앉는다. 정원까지 남은 빈자리는 윤곽으로 보인다
+ */
 function squadScene(vm: BaseViewModel, ui: BaseUiState, squad: SquadView, perks: SortiePerks, cb: BaseCallbacks, opts: BaseRenderOptions): HTMLElement {
   const fig = el('figure', 'sq-scene');
   const members = squadMembers(vm, squad);
@@ -189,23 +254,60 @@ function squadScene(vm: BaseViewModel, ui: BaseUiState, squad: SquadView, perks:
     fig.append(edit);
   }
   if (isOpen(ui, foldKey('disband', squad)) && squad.memberIds.length === 0) fig.append(disbandConfirm(squad, cb));
-  const line = el('div', 'sq-line', undefined, { role: 'group', 'aria-label': `${squad.name} 대원` });
-  for (const s of sceneOrder(members, squad.capacity, (lead.officer ?? lead.acting)?.id)) {
-    if (s) {
-      line.append(memberPlace(s, squad, lead, cb, opts));
-      continue;
-    }
-    const empty = el('div', 'sq-member is-empty');
-    empty.append(el('span', 'sq-ghost', undefined, { 'aria-hidden': 'true' }), el('span', 'sq-empty-text', '빈자리'));
-    line.append(empty);
+  // 출격 준비에서 이 분대의 칸을 손봤으면 그 배치를, 아니면 자동 채움이 고를 대원을 "다음 출격"으로 본다
+  const planned = ui.squadId === squad.id && ui.slots.some((id) => id !== null && squad.memberIds.includes(id)) ? ui.slots : undefined;
+  const rot = rotationOf(vm, squad, planned);
+  const seats = Math.max(0, Math.min(vm.squadSize, SQUAD_SIZE.max));
+  const gaps = Math.min(squad.capacity - members.length, planned ? planned.slice(0, seats).filter((id) => id === null).length : Math.max(0, seats - rot.going.length));
+  // 앞줄: 다음에 나가는 대원. 밝고 크게 선다
+  const stage = el('div', 'sq-stage');
+  const goingTag = el('span', 'sq-zone-tag is-going');
+  goingTag.append(el('i', undefined, undefined, { 'aria-hidden': 'true' }), `다음 출격 ${rot.going.length}명`);
+  stage.append(goingTag);
+  const line = el('div', 'sq-line', undefined, { role: 'group', 'aria-label': `${squad.name} — 다음에 나가는 대원 ${rot.going.length}명` });
+  line.style.setProperty('--seats', String(rot.going.length + gaps));
+  line.dataset.seats = String(rot.going.length + gaps);
+  for (const s of sceneOrder(rot.going, rot.going.length + gaps, (lead.officer ?? lead.acting)?.id)) line.append(s ? memberPlace(s, squad, lead, cb, opts) : emptyPlace('빈자리'));
+  stage.append(line);
+  fig.append(stage);
+  // 교대조: 뒤쪽 긴 의자. 쉬는 대원, 나갈 수 없는 대원, 남은 빈자리
+  const spare = squad.capacity - members.length - gaps;
+  const bench = el('div', 'sq-bench');
+  const benchHead = el('div', 'sq-bench-head');
+  const benchTag = el('span', 'sq-zone-tag is-bench');
+  benchTag.append(el('i', undefined, undefined, { 'aria-hidden': 'true' }), `교대조 ${rot.bench.length}명`);
+  benchHead.append(benchTag, el('span', 'sq-bench-note', rot.bench.length > 0 ? '쉬면서 차례를 기다린다. 같은 분대원끼리는 누가 나가도 혜택이 그대로다' : '쉬는 대원이 없다'));
+  bench.append(benchHead);
+  const rows = el('div', 'sq-bench-rows');
+  if (rot.bench.length > 0) {
+    const g = el('div', 'sq-bench-grid', undefined, { role: 'group', 'aria-label': `쉬는 교대조 ${rot.bench.length}명` });
+    for (const s of rot.bench) g.append(benchPlace(s, squad, lead, cb));
+    rows.append(g);
   }
-  fig.append(line);
+  if (rot.out.length > 0) {
+    const g = el('div', 'sq-bench-grid is-out', undefined, { role: 'group', 'aria-label': `나갈 수 없는 대원 ${rot.out.length}명` });
+    const tag = el('span', 'sq-zone-tag is-out');
+    tag.append(el('i', undefined, undefined, { 'aria-hidden': 'true' }), `못 나감 ${rot.out.length}명`);
+    g.append(tag);
+    for (const s of rot.out) g.append(benchPlace(s, squad, lead, cb));
+    rows.append(g);
+  }
+  if (spare > 0) {
+    const g = el('div', 'sq-vacant', undefined, { role: 'group', 'aria-label': `빈자리 ${spare}` });
+    for (let i = 0; i < spare; i++) g.append(emptyPlace(''));
+    g.append(el('span', 'sq-vacant-text', `빈자리 ${spare}`));
+    rows.append(g);
+  }
+  bench.append(rows);
+  const note = crewNote(vm, squad, cb);
+  if (note) bench.append(note);
+  fig.append(bench);
   // 막 만든 분대: 받은 특기를 알리고 다음에 할 일을 적는다
   const sp = findSquadSpecialty(squad.specialty);
   if (members.length === 0 && squad.sorties === 0 && sp) {
-    const note = el('p', 'sq-new', undefined, { role: 'status' });
-    note.append(squadIcon(sp.id, emblemColor(squad), 'big'), el('strong', undefined, `새 분대가 받은 특기: ${sp.name}`), el('span', undefined, `고유 스킬 ${sp.skill.name}. 특기는 아래에서 언제든 무료로 바꾼다. 명단의 대원을 누르면 이 분대에 배속한다.`));
-    fig.append(note);
+    const fresh = el('p', 'sq-new', undefined, { role: 'status' });
+    fresh.append(squadIcon(sp.id, emblemColor(squad), 'big'), el('strong', undefined, `새 분대가 받은 특기: ${sp.name}`), el('span', undefined, `고유 스킬 ${sp.skill.name}. 특기는 아래에서 언제든 무료로 바꾼다. 명단의 대원을 누르면 이 분대에 배속한다.`));
+    stage.append(fresh);
   }
   return fig;
 }

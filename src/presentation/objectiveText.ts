@@ -54,10 +54,11 @@ function evacLine(state: RunState, o: RescueObjectiveState, ship: string | null)
   if (phase === 'landed' || phase === 'departing' || phase === 'gone') {
     return { text: `${CIVILIAN_NAME} 탑승 ${o.boarded.length} / ${d.civilians} — ${ship}`, progress: o.boarded.length / d.civilians };
   }
-  if (ship) return { text: `${CIVILIAN_NAME} ${o.following}명 호위 — ${ship}`, progress: o.following / d.civilians };
+  const left = alive < d.civilians ? ` · 생존 ${alive}` : '';
+  if (ship) return { text: `${CIVILIAN_NAME} ${o.following}명 호위${left} — ${ship}`, progress: o.following / d.civilians };
   const freeing = o.civilians.find((c) => c.state === 'waiting' && c.freeTicks > 0);
   const tail = evacReady(o) ? `남은 신호 ${waiting} · X로 지금 떠날 수 있다` : freeing ? '곁에 머물러 꺼내는 중' : `성공까지 ${d.required - o.following}명 더`;
-  return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.civilians} — ${tail}`, progress: o.following / d.civilians };
+  return { text: `목표: ${CIVILIAN_NAME} 구조 ${o.following} / ${d.civilians}${left} — ${tail}`, progress: o.following / d.civilians };
 }
 
 /** 탈출 요청이 지금 무엇을 뜻하는지. 구조 작전에서 필요 인원이 모였으면 철수가 아니라 그 인원만 태우고 떠나기다 */
@@ -172,6 +173,7 @@ export function objectiveLine(state: RunState): ObjectiveLine {
         const shield = e.elite && e.elite.shield > 0 ? ` · 보호막 ${Math.ceil(e.elite.shield)}` : '';
         return { text: `목표: 조종실의 ${ELITE_NAME} 제거${shield}`, progress: 1 - e.hp / e.maxHp };
       }
+      if (o.hatch && !o.hatch.done) return { text: '목표: 경비를 뚫고 출입구 곁에 머물러 문 열기', progress: holdFrac(o.hatch) };
       return { text: `목표: 제어반을 꺼 조종실 격문 열기 ${o.cut} / ${o.consoles.length}`, progress: o.consoles.reduce((n, c) => n + holdFrac(c), 0) / o.consoles.length };
     }
     case 'recover': {
@@ -254,8 +256,10 @@ export function eventNotice(ev: GameEvent): string | null {
       return ev.cause === 'wound' ? '놈이 비틀거린다. 둘레의 적이 밀려났다 — 지금 몰아쳐라.' : null;
     case 'nodeCut':
       return ev.remaining > 0 ? `전원 장치 차단. ${ev.addSec}초를 벌었다. ${ev.remaining}곳 남았다.` : '본체의 보호막이 사라졌다. 본체를 멈춰라.';
+    case 'hatchOpened':
+      return '출입구가 열렸다. 선체 안으로 들어가라.';
     case 'consoleCut':
-      return ev.remaining > 0 ? `제어반 정지. ${ev.remaining}곳 남았다.` : '제어반이 모두 꺼졌다. 조종실 격문이 열린다.';
+      return ev.remaining > 0 ? `제어반 정지. ${ev.remaining}곳 남았다.` : '제어반이 꺼졌다. 조종실 격문이 열린다.';
     case 'leaderSpawned':
       return `조종실에 ${ELITE_NAME}가 기다린다. 들어가서 쓰러뜨려라.`;
     case 'leaderDown':
@@ -289,6 +293,9 @@ const ORDER_SHOUT: Readonly<Record<CommandOrderId, string>> = {
   order_hold: '버텨라! 아무도 쓰러지지 않는다!',
   order_cover: '내 뒤로! 내가 받아 낸다!',
   order_link: '정신 연결. 내 눈으로 겨눠라.',
+  order_advance: '엄호 전진! 서로 봐주며 움직여!',
+  order_barrage: '화력 요청! 머리 숙여!',
+  order_fortify: '여기에 진지를 세운다!',
 };
 
 /**

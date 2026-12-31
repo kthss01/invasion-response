@@ -35,7 +35,7 @@ function gearRun(squad: DeployedSoldier[], cells = true, enemySpeed = 0): RunSta
   return s;
 }
 
-function hit(s: RunState, source?: 'melee' | 'pulse', heavy = false, i = 0, amount = 20): void {
+function hit(s: RunState, source?: 'melee' | 'pulse' | 'shot', heavy = false, i = 0, amount = 20): void {
   s.squad[i].invuln = 0;
   if (s.squad[i].cells) s.squad[i].cells!.guard = -99; // 칸 규칙의 막기는 빼고 장비만 본다
   damageSoldier(s, s.squad[i], amount, false, heavy, source);
@@ -103,33 +103,34 @@ describe('개인 보호막', () => {
 });
 
 describe('독 저항 내피·충격 흡수 갑판', () => {
-  for (const id of ['toxin_liner', 'impact_plate'] as const) {
-    it(`${id}: 칸이 닳을 근접 공격을 ${G.brace[id].every}번에 한 번 막는다`, () => {
+  // 내피는 산성 침과 총탄을, 갑판은 붙은 적의 공격을 맡는다 (19 문서 6절)
+  for (const [id, mine, other] of [['toxin_liner', 'shot', 'melee'], ['impact_plate', 'melee', 'shot']] as const) {
+    it(`${id}: 칸이 닳을 공격(${mine})을 ${G.brace[id].every}번에 한 번 막는다`, () => {
       const s = gearRun([soldier({ items: [id] })]);
       const m = s.squad[0];
       const lost: boolean[] = [];
       for (let i = 0; i < G.brace[id].every * 3; i++) {
         m.hp = m.maxHp;
-        hit(s, 'melee');
+        hit(s, mine);
         lost.push(m.hp < m.maxHp);
       }
       expect(lost.filter((x) => !x)).toHaveLength(3);
       expect(lost.slice(0, 2)).toEqual([true, false]); // 두 번째 공격부터
     });
 
-    it(`${id}: 근접이 아닌 공격은 막지 않는다`, () => {
+    it(`${id}: 맡지 않은 공격(${other})은 막지 않는다`, () => {
       const s = gearRun([soldier({ items: [id] })]);
       for (let i = 0; i < 6; i++) {
         s.squad[0].hp = s.squad[0].maxHp;
-        hit(s);
+        hit(s, other);
         expect(s.squad[0].hp).toBeLessThan(s.squad[0].maxHp);
       }
     });
 
-    it(`${id}: 수치 규칙에서는 근접 피해가 ${G.brace[id].cut * 100}% 준다`, () => {
+    it(`${id}: 수치 규칙에서는 그 피해가 ${G.brace[id].cut * 100}% 준다`, () => {
       const s = gearRun([soldier({ items: [id] }), soldier({ id: 'b' })], false);
-      hit(s, 'melee', false, 0, 40);
-      hit(s, 'melee', false, 1, 40);
+      hit(s, mine, false, 0, 40);
+      hit(s, mine, false, 1, 40);
       const [a, b] = s.squad.map((m) => m.maxHp - m.hp);
       expect(a / b).toBeCloseTo(1 - G.brace[id].cut, 1);
     });
@@ -144,16 +145,16 @@ describe('독 저항 내피·충격 흡수 갑판', () => {
   });
 
   it('갑판은 막을 때 내피보다 적을 멀리 민다', () => {
-    const push = (id: string): number => {
+    const push = (id: string, source: 'melee' | 'shot'): number => {
       const s = gearRun([soldier({ items: [id] })]);
-      hit(s, 'melee');
+      hit(s, source);
       s.squad[0].hp = s.squad[0].maxHp;
       const e = addEnemy(s, 'chaser', s.squad[0].x + 25, s.squad[0].y);
       const x = e.x;
-      hit(s, 'melee');
+      hit(s, source);
       return e.x - x;
     };
-    expect(push('impact_plate')).toBeGreaterThan(push('toxin_liner'));
+    expect(push('impact_plate', 'melee')).toBeGreaterThan(push('toxin_liner', 'shot'));
   });
 });
 

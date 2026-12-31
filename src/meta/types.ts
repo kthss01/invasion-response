@@ -222,6 +222,10 @@ export interface CampaignState {
   enhanceJobs: EnhanceJob[];
   /** 제작 중인 요격기 (06 5.3, 결정 56). 선택 — 없으면 주문 없음. 규칙은 src/meta/interceptorOrders.ts */
   interceptorOrders?: InterceptorOrder[];
+  /** 격납고에서 짜 둔 편대의 기체 ID, 첫 번째가 편대장 (19 문서 8절). 선택 — 없으면 나갈 수 있는 기체부터 채운다. 규칙은 src/meta/airWing.ts */
+  wingPlan?: string[];
+  /** 처음 편대로 나갈 때의 편대 명령 안내를 보았다. 선택 — 없으면 아직 보지 않았다 */
+  wingBriefed?: true;
   /**
    * 요격기 파일럿 (결정 47·48, 저장 형식 11): 기체와 따로 있는 인물. 배치는 PilotRecord.interceptorId.
    * 규칙은 src/meta/pilots.ts. 기체를 잃어도 파일럿은 탈출해 부상으로 남는다.
@@ -363,7 +367,7 @@ export type MetaError =
   | 'satellite_capacity'
   /** 능력 재훈련: 전술 재훈련 과정을 이수하지 않았다 (결정 54) */
   | 'retrain_locked'
-  /** 능력 재훈련: 비울 2~6계급 선택이 없다 */
+  /** 능력 재훈련: 비울 2~7계급 선택이 없다 */
   | 'nothing_to_retrain'
   | 'unknown_candidate'
   /** 입대 의사가 없는 시민 (결정 50: 강제로 영입하지 않는다) */
@@ -433,7 +437,7 @@ export const META_ERROR_TEXT: Readonly<Record<MetaError, string>> = {
   invalid_target_priority: '알 수 없는 표적 우선순위입니다.',
   training_done: '이미 이수한 훈련 과제입니다.',
   retrain_locked: '장교 훈련 시설에서 전술 재훈련 과정을 먼저 이수해야 합니다.',
-  nothing_to_retrain: '비울 능력 선택이 없습니다 (2~6계급).',
+  nothing_to_retrain: '비울 능력 선택이 없습니다 (2~7계급).',
   squad_size_max: '분대가 이미 최대 인원입니다.',
   rank_requirement: '필요한 계급의 대원이 없습니다.',
   unknown_mission: '미션을 찾을 수 없습니다.',
@@ -500,7 +504,7 @@ export interface PromotionNotice {
   statGains: { aim: number; maxHp: number; will: number; mobility: number };
   /** 일병 진급 때 고른 병과 (chooseClass, 결정 37) */
   assignedClass?: ClassId;
-  /** 자동으로 얻은 고정 능력 (일병 기본 능력, 소령 최종 능력) */
+  /** 자동으로 얻은 고정 능력 (일병 기본 능력) */
   grantedAbilities: string[];
   /** 병장 진급으로 붙은 별명 */
   nickname?: string;
@@ -551,7 +555,7 @@ export interface MissionDebrief {
   /** 같은 기간 새로 탐지된 비행체 */
   newContacts: UfoContactState[];
   /** 구조 작전 결과 (일반 구조 작전만): 현장 인원, 후보가 된 사람 */
-  rescue?: { total: number; lost: number; candidates: RescueCandidate[] };
+  rescue?: { total: number; lost: number; candidates: RescueCandidate[]; };
   /** 같은 기간·작전 결과로 생긴 전략층 사건 (공포 이탈·월간 보고·새 납치 등) */
   strategyEvents: StrategyEvent[];
   /** 이 작전에 나가느라 포기한 곳과 그때 오른 공포 (결정 74). 없으면 빈 배열 */

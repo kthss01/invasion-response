@@ -121,6 +121,7 @@ function missionName(id: SandboxMissionId): string {
   }
   if (id === 'crash') return '추락지 회수';
   if (id === 'debris') return '잔해 회수';
+  if (id === 'grounded') return '불시착 강습';
   if (id.startsWith('covert:')) return COVERT_OPERATIONS[id.slice('covert:'.length) as CovertMode].title;
   const defend = defendIdOf(id);
   if (defend) return SANDBOX_DEFEND_NAMES[defend];
@@ -489,12 +490,12 @@ export class SandboxScreen {
     const g = c.ground;
     const put = (patch: Partial<SandboxConfig['ground']>): void => this.set({ ...c, ground: { ...g, ...patch } });
     const { root, body } = section('■ 작전 설정', 'sbx-mission');
-    const wreck = g.mission === 'crash' || g.mission === 'debris'; // 격추한 비행체의 등급으로 난이도가 정해지는 작전
+    const wreck = g.mission === 'crash' || g.mission === 'debris' || g.mission === 'grounded'; // 격추한 비행체의 등급으로 난이도가 정해지는 작전
     const defend = defendIdOf(g.mission);
     body.append(
       select('작전', g.mission, missionIds().map((id) => [id, missionName(id)] as const), (v) => put({ mission: v }), 'mission'),
       select('챕터 진행도', g.chapter, [1, 2, 3, 4, 5, 6, 7].map((n) => [n, `챕터 ${n}`] as const), (v) => put({ chapter: v }), 'chapter'),
-      select('난이도', g.difficulty, [1, 2, 3].map((n) => [n as 1 | 2 | 3, wreck ? `${n} (${g.mission === 'crash' ? '추락지는' : '잔해 지대는'} 등급표)` : String(n)] as const), (v) => put({ difficulty: v }), 'difficulty', wreck),
+      select('난이도', g.difficulty, [1, 2, 3].map((n) => [n as 1 | 2 | 3, wreck ? `${n} (등급표)` : String(n)] as const), (v) => put({ difficulty: v }), 'difficulty', wreck),
       range('위협도', g.threat, 0, SANDBOX_THREAT_MAX, (v) => put({ threat: v }), 'threat'),
       select('적 계통', g.skin, SANDBOX_SKINS.map((k) => [k, SKIN_NAMES[k]] as const), (v) => put({ skin: v }), 'skin'),
       select('격추한 비행체', g.ufoClass, UFO_CLASSES.map((u) => [u, UFO_NAMES[u]] as const), (v) => put({ ufoClass: v }), 'ufoClass', !wreck),

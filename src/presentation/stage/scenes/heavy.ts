@@ -1,21 +1,22 @@
-// 중화기병 능력의 장면 (classes.ts 의 heavy_*). 로켓은 폭발, 기관총은 탄 줄기로 읽힌다.
-// 로켓 갈래는 터진 자리에 남는 것(넓은 고리, 두 자리, 초록 산, 밀려남, 여섯 발, 불길)으로,
-// 기관총 갈래는 탄 줄기의 모양(빨라짐, 묶임, 긴 탄띠, 좁은 부채, 훑기)으로 서로 가른다.
+// 기관총병 능력의 장면 (classes.ts 의 classId 'heavy'). 기관총은 굵은 탄 줄기로 읽힌다. 로켓 갈래는 scenes/rocketeer.ts 로 옮겼다.
+// 탄막 갈래는 탄 줄기의 모양(묶임, 좌우 훑기, 빨라짐, 섞여 터지는 주황 탄, 자물쇠, 한 바퀴, 앞뒤 두 부채)으로,
+// 거치 갈래는 서 있는 자리(좁은 부채, 탄통, 앞의 방탄판, 사거리 호를 넘는 탄, 동료 둘레의 고리, 분대를 두른 판 셋)로 서로 가른다.
 import {
   INK,
   beat,
   blastAt,
   box,
+  cellsBar,
   ease,
   easeOut,
   firingAt,
   foe,
+  guardRing,
   gunTip,
   hash,
+  hexFlash,
   lerp,
   line,
-  lob,
-  puff,
   pushArrow,
   ringAt,
   scorch,
@@ -29,55 +30,10 @@ import {
   type SceneArt,
   type Stage,
 } from '../stage';
+import { BRASS, arrive, closer, cone, gunline, pips, plate, slowMark, sweepAngle, sweepFire, sweepHit, type Kill, type Spot, type Sweep } from '../weaponArt';
 
-/** 적이 선 자리 [x, 발밑 y] */
-type Spot = readonly [number, number];
-
-const LAUNCH_SMOKE = '#8a8880';
-/** 부식 탄두의 산 (회복의 초록과 다른 누런 초록) */
-const ACID = '#c3e04a';
-const ACID_DEEP = '#6f9a2c';
-const BRASS = '#ffd27a';
-
-/** 로켓이 떨어지는 무리 (오른쪽 가운데) */
-const CLUSTER: readonly Spot[] = [[132, 47], [116, 50], [124, 58], [141, 56], [113, 66], [131, 68], [146, 66]];
-
-/** 걷는 적의 걸음 진행 (foe 와 같은 식이라 이어 붙는다) */
-const stepOf = (i: number, t: number): number => t * (1.6 + hash(i + 11) * 0.6) + hash(i) * 3;
-
-/** 되풀이의 끝 0.45초: 다음 무리가 옅게 걸어 들어와 t = 0 의 자리에 닿는다 (이음매가 튀지 않게) */
-export function arrive(s: Stage, spots: readonly Spot[], t: number, loop: number, speed = 6, look: 'chaser' | 'brute' = 'chaser'): void {
-  const k = ease(t, loop - 0.45, loop);
-  if (k <= 0) return;
-  s.globalAlpha = k;
-  for (const [i, [x, y]] of spots.entries()) s.alien(look, x + speed * (loop - t), y, { act: 'move', k: stepOf(i, t - loop) });
-  s.globalAlpha = 1;
-}
-
-/** 로켓 한 발: at 에 (x0, y0) 어깨에서 떠나 hit 에 (x1, y1) 에 닿는다. arc 만큼 휘고 꼬리 연기를 끈다 */
-export function rocket(s: Stage, t: number, at: number, hit: number, x1: number, y1: number, arc = 0, x0 = 40, y0 = 51): void {
-  const k = (t - at) / (hit - at);
-  if (k <= 0 || k >= 1) return;
-  for (let i = 4; i >= 1; i--) {
-    const q = k - i * 0.07;
-    if (q <= 0) continue;
-    const [px, py] = lob(x0, y0, x1, y1, q, arc);
-    puff(s, px, py + 1, 3, i / 5, LAUNCH_SMOKE);
-  }
-  const [x, y] = lob(x0, y0, x1, y1, k, arc);
-  const [nx, ny] = lob(x0, y0, x1, y1, k + 0.03, arc);
-  s.shot('rocket', x, y, Math.atan2(ny - y, nx - x), t);
-}
-
-/** 로켓을 쏘는 동작 (0.35초 동안 뒤로 밀린다) */
-export const launching = (t: number, at: number): { kind: 'rocket'; k: number } | null => (within(t, at, at + 0.35) ? { kind: 'rocket', k: ease(t, at, at + 0.35) } : null);
-
-// ─── 일제 포격 ───
-const BARRAGE_HITS: readonly Spot[] = [[98, 52], [120, 72], [136, 44], [104, 76], [146, 64], [122, 56]];
-const BARRAGE_ARC = [12, -7, 16, -11, 5, 9] as const;
-const barrageAt = (j: number): number => 0.3 + j * 0.24;
-/** [x, 발밑 y, 맞는 로켓 번호] */
-const BARRAGE_FOES: readonly (readonly [number, number, number])[] = BARRAGE_HITS.flatMap(([x, y], j) => (j % 3 === 2 ? [[x, y + 3, j] as const] : [[x - 5, y + 4, j] as const, [x + 7, y - 1, j] as const])).sort((a, b) => a[1] - b[1]);
+// 갈래 전문화 장면(mastery.ts)이 여기서 가져다 쓴다
+export { arrive, launching, rocket } from '../weaponArt';
 
 // ─── 가속 사격 ───
 const SPIN = { from: 0.3, to: 3, hot: 2.3, speed: 10 };
@@ -98,63 +54,25 @@ const pinX = (f: (typeof PIN_FOES)[number], t: number): number => (t < f[1] ? f[
 /** 기관총이 차례로 노리는 [시각, 적 번호] */
 const PIN_EVENTS: readonly (readonly [number, number])[] = PIN_FOES.flatMap((f, i) => [[f[1], i] as const, [f[3], i] as const]).sort((a, b) => a[0] - b[0]);
 
-/** 느려짐 표시: 머리 위에서 내려앉는 푸른 겹꺾쇠 */
-function slowMark(s: Stage, x: number, y: number, t: number): void {
-  const [cx, cy] = [Math.round(x), Math.round(y) + (beat(t, 0.5) < 0.5 ? 0 : 1)];
-  for (const [pad, c] of [[1, INK.dark], [0, INK.spark]] as const) {
-    for (let j = 0; j < 2; j++) for (let i = -2; i <= 2; i++) box(s, c, cx + i - pad, cy + j * 3 + 2 - Math.abs(i) - pad, 1 + pad * 2, 1 + pad * 2);
-  }
-}
-
-// ─── 부식 탄두 ───
-const CORRODE = { hit: 0.7, x: 120, y: 58 };
-/** [외형, x, 발밑 y, 쓰러지는 시각]. 뒤에 선 것부터 */
-const CORRODE_FOES = [['chaser', 138, 50, 2.75], ['chaser', 110, 52, 1.7], ['brute', 125, 64, 2.45], ['chaser', 112, 74, 2], ['chaser', 140, 76, 3]] as const;
-/** 산을 뒤집어쓴 적의 자리: 걸어오다 폭발에 조금 밀리고, 그 뒤로는 느릿하게 다가온다 */
-function corrodedAt(f: (typeof CORRODE_FOES)[number], t: number): [number, number] {
-  if (t < CORRODE.hit) return [f[1] - 5 * t, f[2]];
-  const since = t - CORRODE.hit;
-  const shove = easeOut(since / 0.3) * 0.3;
-  return [f[1] - 5 * CORRODE.hit + (f[1] - CORRODE.x) * shove - Math.max(0, since - 0.6) * 3, f[2] + (f[2] - 6 - CORRODE.y) * shove];
-}
-
-/** 산 방울 표시 (검은 테) */
-function acidDrop(s: Stage, x: number, y: number): void {
-  const [cx, cy] = [Math.round(x), Math.round(y)];
-  box(s, INK.dark, cx - 1, cy - 3, 3, 2);
-  box(s, INK.dark, cx - 2, cy - 1, 5, 5);
-  box(s, ACID, cx, cy - 2, 1, 1);
-  box(s, ACID, cx - 1, cy, 3, 3);
-  box(s, ACID_DEEP, cx + 1, cy + 2, 1, 1);
-  box(s, INK.white, cx - 1, cy, 1, 1);
-}
-
-// ─── 충격 탄두 ───
-const SHOCK = { hit: 0.7, x: 98, y: 56, loop: 3 };
-/** 폭발 앞쪽의 둘은 쓰러지고 나머지는 밀려난다 */
-const SHOCK_FOES: readonly Spot[] = [[118, 46], [132, 52], [106, 54], [120, 60], [110, 66], [134, 68], [124, 76]];
-const shockDead = (i: number): boolean => i === 2 || i === 4;
-
 // ─── 탄띠 급탄 ───
 const BELT = { loop: 3, dry: 0.1, speed: 36 };
-/** 위 = 능력 없음(탄창 5칸, 긴 장전), 아래 = 탄띠 급탄(6칸, 짧은 장전). 둘 다 0.1초에 탄이 떨어진다 */
+/** 위 = 능력 없음(탄이 떨어지면 길게 장전한다), 아래 = 탄띠 급탄(장전 없이 새 탄띠를 이어 걸고 곧바로 다시 쏜다). 둘 다 0.1초에 탄이 떨어진다 */
 const BELT_ROWS: readonly { ground: number; mag: number; resume: number; kills: readonly number[]; xs: readonly number[] }[] = [
   { ground: 42, mag: 5, resume: 1.9, kills: [2.1, 2.4, 2.7, 2.95], xs: [84, 96, 108, 122] },
-  { ground: 84, mag: 6, resume: 1.27, kills: [1.45, 1.75, 2.05, 2.35, 2.65, 2.95], xs: [118, 124, 120, 126, 122, 128] },
+  { ground: 84, mag: 5, resume: 0.36, kills: [0.55, 0.85, 1.15, 1.45, 1.75, 2.05, 2.35, 2.65, 2.95], xs: [118, 124, 120, 126, 122, 128, 119, 125, 121] },
 ];
 
-/** 머리 위의 탄창 눈금: n 칸 가운데 frac 만큼 찼다. loading 이면 차오르는 파란 칸, extra 면 마지막 칸(늘어난 탄창)에 흰 테 */
-function ammoBar(s: Stage, x: number, y: number, n: number, frac: number, loading: boolean, extra: boolean): void {
+/** 머리 위의 탄창 눈금: n 칸 가운데 frac 만큼 찼다. loading 이면 차오르는 파란 칸, fresh 면 방금 새 탄띠를 걸어 온 눈금에 흰 테 */
+function ammoBar(s: Stage, x: number, y: number, n: number, frac: number, loading: boolean, fresh: boolean): void {
   const w = n * 4 + 1;
   const x0 = Math.round(x - w / 2);
   box(s, INK.dark, x0, y, w, 5);
   for (let i = 0; i < n; i++) box(s, frac * n > i + 0.02 ? (loading ? INK.spark : BRASS) : '#3a3320', x0 + 1 + i * 4, y + 1, 3, 3);
-  if (extra) {
-    const ex = x0 + (n - 1) * 4;
-    box(s, INK.white, ex, y, 5, 1);
-    box(s, INK.white, ex, y + 4, 5, 1);
-    box(s, INK.white, ex, y, 1, 5);
-    box(s, INK.white, ex + 4, y, 1, 5);
+  if (fresh) {
+    box(s, INK.white, x0 - 1, y - 1, w + 2, 1);
+    box(s, INK.white, x0 - 1, y + 5, w + 2, 1);
+    box(s, INK.white, x0 - 1, y - 1, 1, 7);
+    box(s, INK.white, x0 + w, y - 1, 1, 7);
   }
 }
 
@@ -163,248 +81,88 @@ const BRACE = { loop: 3, from: 0.15, lock: 1.2, to: 2.9, wide: 0.25, tight: 0.08
 /** [쓰러지는 시각, 그때의 x, 발밑 y] */
 const BRACE_FOES = [[1.6, 92, 62], [1.85, 100, 66], [2.1, 108, 60], [2.35, 104, 64], [2.6, 112, 62], [2.8, 118, 66]] as const;
 
-/** 부채의 두 변 (총구에서 half 라디안씩 벌어진다). dotted 면 점선 */
-function cone(s: Stage, color: string, x: number, y: number, half: number, len: number, dotted: boolean): void {
-  for (const side of [-1, 1]) {
-    const [dx, dy] = [Math.cos(half * side), Math.sin(half * side)];
-    if (!dotted) line(s, color, x + dx * 8, y + dy * 8, x + dx * len, y + dy * len, 1);
-    else for (let d = 8; d < len; d += 4) box(s, color, x + dx * d, y + dy * d, 2, 1);
-  }
+// ─── 고폭탄 띠 ───
+/** 실제로는 열두 발마다지만, 장면에서는 여섯 발마다 한 발로 줄여 보인다 */
+const HE = { from: 0.3, to: 3.1, every: 0.08, each: 6, speed: 8, flight: 0.2 };
+/** 고폭탄이 터지는 무리의 가운데 (터지는 순간의 자리) */
+const HE_CLUMPS: readonly Spot[] = [[106, 62], [120, 50], [112, 74], [126, 60], [114, 52]];
+const HE_MATES: readonly Spot[] = [[0, 0], [-8, 6], [7, -5]];
+const heAt = (j: number): number => HE.from + ((j + 1) * HE.each - 1) * HE.every + HE.flight;
+
+// ─── 총 방패 ───
+const SHIELD = { loop: 3.8, on: 0.3, off: 3.35, x: 36, g: 62, px: 62, top: 42, bottom: 82 };
+/** 방탄판에 부딪혀 밀려나는 적: [발밑 y, 처음 닿는 시각, 쓰러지는 시각] */
+const SHIELD_FOES = [[50, 0.6, 1.7], [58, 0.95, 2.6], [68, 0.75, 2.15], [78, 1.2, 3.05]] as const;
+/** 닿으면 밀려났다가(0.3초) 다시 걸어온다(0.7초) */
+function bumpX(f: (typeof SHIELD_FOES)[number], t: number): { x: number; phase: number } {
+  const edge = SHIELD.px + 10;
+  if (t < f[1]) return { x: edge + 16 * (f[1] - t), phase: -1 };
+  const phase = (t - f[1]) % 1;
+  return { x: edge + (phase < 0.3 ? 15 * easeOut(phase / 0.3) : 15 * (1 - (phase - 0.3) / 0.7)), phase };
+}
+/** 원거리 적이 쏘는 시각 [발밑 y, 쏘는 시각들] */
+const SHIELD_SPITS = [[48, [0.7, 1.6, 2.5]], [76, [1.15, 2.05, 2.95]]] as const;
+
+// ─── 발 묶기 ───
+const LOCK = { from: 0.35, every: 0.16, hits: 6, speed: 12, x: 150, g: 64, die: 2.5, flight: 0.2 };
+const lockAt = LOCK.from + LOCK.flight + (LOCK.hits - 1) * LOCK.every;
+const lockX = (t: number): number => LOCK.x - LOCK.speed * Math.min(t, lockAt);
+
+/** 자물쇠 표시 (검은 테, 전기 색) */
+function padlock(s: Stage, x: number, y: number, lit: boolean): void {
+  const [cx, cy] = [Math.round(x), Math.round(y)];
+  const c = lit ? INK.white : INK.spark;
+  box(s, INK.dark, cx - 3, cy - 6, 7, 5);
+  box(s, c, cx - 2, cy - 5, 5, 1);
+  box(s, c, cx - 2, cy - 5, 1, 4);
+  box(s, c, cx + 2, cy - 5, 1, 4);
+  box(s, INK.dark, cx - 4, cy - 2, 9, 7);
+  box(s, c, cx - 3, cy - 1, 7, 5);
+  box(s, INK.dark, cx, cy, 1, 3);
 }
 
+// ─── 전방위 사격 ───
+const RING = { x: 80, g: 62, from: 0.4, to: 2.8, turn: 1.2, every: 0.04 };
+const ringAngle = (at: number): number => ((at - RING.from) / RING.turn) * Math.PI * 2;
+/** [각, t = 0 의 거리, 빠르기, 쓰러지는 시각]. 안쪽 일곱은 첫 바퀴에, 바깥 여섯은 둘째 바퀴에 맞는다 */
+const RING_FOES: readonly (readonly [number, number, number, number])[] = [
+  ...Array.from({ length: 7 }, (_, i) => {
+    const a = (i / 7) * Math.PI * 2 + 0.35;
+    return [a, 42 + (i % 2) * 6, 3, RING.from + (RING.turn * a) / (Math.PI * 2) + 0.1] as const;
+  }),
+  ...Array.from({ length: 6 }, (_, i) => {
+    const a = (i / 6) * Math.PI * 2 + 0.8;
+    return [a, 78 + (i % 2) * 6, 14, RING.from + RING.turn * (1 + a / (Math.PI * 2)) + 0.1] as const;
+  }),
+];
+
+// ─── 사선 엄호 ───
+const COVER = { loop: 3.4, hx: 26, hg: 74, ax: 104, ag: 54, hit: 0.5, from: 0.8, to: 2.6, every: 0.06 };
+/** 동료를 둘러싼 적: [각, 쓰러지는 시각] */
+const COVER_FOES = [[-0.5, 1.05], [2.5, 1.4], [0.7, 1.75], [-2.3, 2.1], [1.7, 2.45]] as const;
+const coverAt = (f: (typeof COVER_FOES)[number], t: number): [number, number] => {
+  const d = 30 - 6 * Math.min(t, f[1]);
+  return [COVER.ax + Math.cos(f[0]) * d, COVER.ag + Math.sin(f[0]) * d * 0.7];
+};
+
+// ─── 겹탄막 ───
+const TWIN: Sweep = { x: 80, y: 55, from: 0.4, to: 2.4, every: 0.05, half: 0.34, rate: 5.4, reach: 84, thick: true };
+/** 앞과 뒤에 부채로 선 무리: [거리, 각] */
+const TWIN_FAN = [[52, -0.27], [64, -0.1], [50, 0.06], [62, 0.22], [54, 0.33]] as const;
+
+// ─── 요새 ───
+const FORT = { loop: 3.4, cx: 70, cy: 60, on: 0.2, off: 3.05, r: 34 };
+/** 방탄판 세 장의 양 끝: 오른쪽 위, 오른쪽 아래, 왼쪽 */
+const FORT_PLATES: readonly (readonly [number, number, number, number])[] = [-Math.PI / 3, Math.PI / 3, Math.PI].map((a) => {
+  const [px, py] = [FORT.cx + Math.cos(a) * FORT.r, FORT.cy + Math.sin(a) * FORT.r * 0.7];
+  // 왼쪽 판은 옆으로 서면 가는 줄로만 보여, 조금 비스듬히 세운다
+  const [tx, ty] = [-Math.sin(a) * 15 + (a === Math.PI ? 5 : 0), Math.cos(a) * 15 * 0.7];
+  return [px - tx, py - ty, px + tx, py + ty] as const;
+});
+/** 오른쪽 틈으로 몰려드는 적 */
+const FORT_KILLS: readonly Kill[] = [[0.8, 116, 58], [1.2, 122, 66], [1.6, 114, 62], [2.0, 124, 56], [2.4, 118, 68], [2.8, 120, 60]];
+
 export const HEAVY_SCENES: readonly SceneArt[] = [
-  {
-    // 로켓 발사기: 밀집한 무리에 로켓 한 발. 0.3초에 쏘고 0.75초에 터진다
-    id: 'heavy_rocket_launcher',
-    loop: 2.6,
-    still: 0.95,
-    draw(s, t) {
-      const hit = 0.75;
-      if (t > hit) scorch(s, 124, 58, 20, 0.5 * (1 - ease(t, 2.1, 2.6)));
-      for (const [i, [x, y]] of CLUSTER.entries()) foe(s, x, y, t, { i, hitAt: hit + hash(i) * 0.06, push: [(x - 128) * 0.5, (y - 58) * 0.4] });
-      arrive(s, CLUSTER, t, 2.6);
-      s.soldier('heavy', 26, 64, t, { gun: 'hmg', act: launching(t, 0.3) });
-      rocket(s, t, 0.3, hit, 122, 57);
-      puff(s, 20, 54, 5, ease(t, 0.3, 0.9), LAUNCH_SMOKE); // 뒤로 빠지는 발사 연기
-      blastAt(s, 124, 58, 32, ease(t, hit, hit + 0.85));
-    },
-  },
-  {
-    // 광역 탄두: 원래 반경(회색 점선)보다 넓게 터져, 고리 밖에 있던 적까지 쓰러진다
-    id: 'heavy_wide_blast',
-    loop: 3,
-    still: 1.2,
-    draw(s, t) {
-      const [fire, hit] = [0.6, 1];
-      const [cx, cy, was, now] = [122, 56, 19, 31];
-      const spots: readonly Spot[] = [[108, 40], [138, 42], [116, 58], [128, 60], [149, 62], [96, 64], [122, 68], [124, 86]];
-      if (t > hit) scorch(s, cx, cy, 30, 0.5 * (1 - ease(t, 2.4, 2.9)));
-      if (t < hit + 0.1) {
-        // 원래 반경과, 거기서 넓어지는 새 반경
-        ringAt(s, INK.steel, cx, cy, was, 1, 3);
-        const r = lerp(was, now, easeOut(ease(t, 0.1, 0.5)));
-        ringAt(s, INK.fire, cx, cy, r, t < 0.5 ? 2 : 1, 2);
-        for (let i = 0; i < 4; i++) {
-          const a = Math.PI / 4 + (i * Math.PI) / 2;
-          pushArrow(s, cx + Math.cos(a) * was, cy + Math.sin(a) * was, Math.cos(a), Math.sin(a), ease(t, 0.1, 0.6), INK.fire);
-        }
-      }
-      for (const [i, [x, y]] of spots.entries()) foe(s, x + 6, y, t, { i, hitAt: hit + 0.03 + Math.hypot(x - cx, y - 6 - cy) * 0.003, push: [(x - cx) * 0.4, (y - 6 - cy) * 0.4] });
-      arrive(s, spots.map(([x, y]) => [x + 6, y] as const), t, 3);
-      s.soldier('heavy', 26, 64, t, { gun: 'hmg', act: launching(t, fire) });
-      rocket(s, t, fire, hit, cx - 2, cy);
-      puff(s, 20, 54, 5, ease(t, fire, fire + 0.6), LAUNCH_SMOKE);
-      blastAt(s, cx, cy, 44, ease(t, hit, hit + 0.95));
-      // 불덩이 위에 원래 반경을 다시 찍어, 얼마나 넘쳤는지 보인다
-      if (within(t, hit, hit + 0.75)) {
-        ringAt(s, INK.dark, cx, cy, was, 2, 3);
-        ringAt(s, INK.white, cx, cy, was, 1, 3);
-      }
-    },
-  },
-  {
-    // 예비 로켓: 첫 발은 가장 몰린 자리에, 둘째 발은 그 폭발 밖의 다음 무리에 떨어진다
-    id: 'heavy_extra_rocket',
-    loop: 2.8,
-    still: 1.08,
-    draw(s, t) {
-      const first: readonly Spot[] = [[116, 64], [104, 68], [124, 72], [110, 76], [98, 80]];
-      const second: readonly Spot[] = [[140, 38], [128, 40], [146, 46], [134, 48]];
-      const [hitA, hitB] = [0.72, 0.98];
-      if (t > hitA) scorch(s, 110, 68, 17, 0.5 * (1 - ease(t, 2.3, 2.8)));
-      if (t > hitB) scorch(s, 137, 38, 15, 0.5 * (1 - ease(t, 2.3, 2.8)));
-      for (const [i, [x, y]] of second.entries()) foe(s, x + 5, y, t, { i: i + 5, hitAt: hitB + i * 0.02, push: [(x - 137) * 0.6, (y - 44) * 0.5] });
-      for (const [i, [x, y]] of first.entries()) foe(s, x + 4, y, t, { i, hitAt: hitA + i * 0.02, push: [(x - 110) * 0.5, (y - 72) * 0.5] });
-      arrive(s, [...first, ...second].map(([x, y]) => [x + 4, y] as const), t, 2.8);
-      s.soldier('heavy', 26, 60, t, { gun: 'hmg', act: launching(t, 0.3) ?? launching(t, 0.5) });
-      rocket(s, t, 0.3, hitA, 108, 66, -4, 40, 47);
-      rocket(s, t, 0.5, hitB, 136, 38, 5, 40, 47);
-      puff(s, 20, 50, 5, ease(t, 0.3, 0.8), LAUNCH_SMOKE);
-      puff(s, 17, 53, 5, ease(t, 0.5, 1.1), LAUNCH_SMOKE);
-      blastAt(s, 110, 66, 27, ease(t, hitA, hitA + 0.8));
-      blastAt(s, 137, 38, 25, ease(t, hitB, hitB + 0.8));
-    },
-  },
-  {
-    // 부식 탄두: 로켓에서 살아남은 적이 산을 뒤집어쓰고, 뒤이은 기관총에 금세 녹아내린다
-    id: 'heavy_corrode',
-    loop: 3.5,
-    still: 1.62,
-    draw(s, t) {
-      const { hit, x: cx, y: cy } = CORRODE;
-      const soaked = t >= hit + 0.25;
-      if (t > hit) {
-        // 산 웅덩이와 끓는 방울
-        const left = 1 - ease(t, 3, 3.4);
-        s.globalAlpha = 0.34 * left;
-        s.disc(ACID_DEEP, cx + 4, cy + 6, 27 * easeOut(ease(t, hit, hit + 0.4)));
-        s.globalAlpha = left;
-        if (soaked) {
-          ringAt(s, ACID_DEEP, cx + 4, cy + 6, 27, 1, 4);
-          for (let i = 0; i < 9; i++) {
-            const k = beat(t, 0.7, hash(i + 5) * 0.7);
-            if (k < 0.6) box(s, k < 0.3 ? ACID : INK.white, cx + 4 + (hash(i) - 0.5) * 44, cy + 6 + (hash(i + 20) - 0.5) * 36 - k * 4, k < 0.3 ? 2 : 1, 1);
-          }
-        }
-        s.globalAlpha = 1;
-      }
-      const [mx, my] = gunTip(26, 64, 'mg');
-      for (const [i, f] of CORRODE_FOES.entries()) {
-        const [look, , , dieAt] = f;
-        const [x, y] = corrodedAt(f, t);
-        const since = t - hit;
-        if (t < hit) s.alien(look, x, y, { act: 'move', k: stepOf(i, t) });
-        else if (t < dieAt) s.alien(look, x, y, { act: since < 0.25 ? 'hurt' : 'move', k: since < 0.25 ? 0 : stepOf(i, t * 0.5), flash: since < 0.08 || (t > dieAt - 0.3 && beat(t, 0.16) < 0.3) });
-        else if (t < dieAt + 0.45) s.alien(look, x, y, { act: 'die', k: (t - dieAt) / 0.45, flash: t < dieAt + 0.08 });
-        if (soaked && t < dieAt) {
-          // 몸에서 흘러내리는 산과 머리 위의 방울
-          const tall = look === 'brute' ? 26 : 18;
-          for (let j = 0; j < 4; j++) {
-            const k = beat(t, 0.55, j * 0.14 + i * 0.1);
-            box(s, k < 0.7 ? ACID : ACID_DEEP, x - 5 + j * 3, y - tall + 4 + k * (tall - 5), 1, 2);
-          }
-          acidDrop(s, x, y - tall - 5);
-        }
-        sparks(s, x, y - 7, ease(t, dieAt, dieAt + 0.4), ACID, 8, 10);
-      }
-      arrive(s, CORRODE_FOES.filter((f) => f[0] === 'chaser').map((f) => [f[1], f[2]] as const), t, 3.5, 5);
-      arrive(s, CORRODE_FOES.filter((f) => f[0] === 'brute').map((f) => [f[1], f[2]] as const), t, 3.5, 5, 'brute');
-      const firing = firingAt(t, 1.4, 3, 0.07);
-      s.soldier('heavy', 26, 64, t, { gun: 'hmg', firing, spin: 0.6, act: launching(t, 0.3) });
-      rocket(s, t, 0.3, hit, cx - 2, cy);
-      puff(s, 20, 54, 5, ease(t, 0.3, 0.9), LAUNCH_SMOKE);
-      blastAt(s, cx, cy, 25, ease(t, hit, hit + 0.7));
-      for (let i = 0; i < 4; i++) puff(s, cx + (hash(i + 3) - 0.5) * 34, cy + (hash(i + 8) - 0.5) * 20, 7, ease(t, hit + 0.1 + i * 0.05, hit + 0.9 + i * 0.05), ACID_DEEP);
-      // 기관총: 가까운 적부터 차례로
-      const order = [...CORRODE_FOES].sort((a, b) => a[3] - b[3]);
-      for (let n = 0; 1.4 + n * 0.07 < 3; n++) {
-        const at = 1.4 + n * 0.07;
-        const f = order.find((o) => o[3] > at + 0.04) ?? order[order.length - 1];
-        const [x, y] = corrodedAt(f, at + 0.15);
-        tracer(s, mx, my, x, y - 7 + (hash(n) - 0.5) * 5, (t - at) / 0.2, 'conventional', 8, true);
-      }
-    },
-  },
-  {
-    // 충격 탄두: 폭발이 둘레의 적을 바깥으로 밀어낸다. 밀려난 적은 한참 뒤에야 다시 몰려온다
-    id: 'heavy_shockwave',
-    loop: SHOCK.loop,
-    still: 0.98,
-    draw(s, t) {
-      const { hit, x: cx, y: cy, loop } = SHOCK;
-      if (t > hit) scorch(s, cx, cy + 2, 16, 0.5 * (1 - ease(t, 2.4, 2.9)));
-      for (const [i, [x, y]] of SHOCK_FOES.entries()) {
-        const [sx, sy] = [x - 4 * hit, y];
-        if (shockDead(i)) {
-          foe(s, x, y, t, { i, speed: 4, hitAt: hit + 0.02, push: [(sx - cx) * 0.6, (sy - 6 - cy) * 0.6] });
-          continue;
-        }
-        if (t < hit) {
-          s.alien('chaser', x - 4 * t, y, { act: 'move', k: stepOf(i, t) });
-          continue;
-        }
-        // 폭발 가운데에서 멀어지는 쪽으로 밀린다. 가까울수록 멀리
-        const d = Math.hypot(sx - cx, sy - 6 - cy) || 1;
-        const far = 34 - d * 0.35;
-        const [px, py] = [((sx - cx) / d) * far, ((sy - 6 - cy) / d) * far * 0.7];
-        const since = t - hit;
-        const back = smooth(ease(t, hit + 0.9, loop));
-        const shove = easeOut(since / 0.35);
-        s.alien('chaser', lerp(sx + px * shove, x, back), lerp(sy + py * shove, y, back), { act: since < 0.5 ? 'hurt' : 'move', k: since < 0.5 ? 0 : stepOf(i, t - loop), flash: since < 0.1 });
-        pushArrow(s, sx + px * 0.35, sy - 8 + py * 0.35, px, py, ease(t, hit + 0.02, hit + 0.6), INK.white);
-      }
-      // 쓰러진 둘의 자리만 다음 무리가 채운다 (번호를 맞추려고 나머지는 화면 밖에 둔다)
-      arrive(s, SHOCK_FOES.map((p, i) => (shockDead(i) ? p : ([-90, 60] as const))), t, loop, 4);
-      s.soldier('heavy', 26, 64, t, { gun: 'hmg', act: launching(t, 0.3) });
-      rocket(s, t, 0.3, hit, cx - 2, cy);
-      puff(s, 20, 54, 5, ease(t, 0.3, 0.9), LAUNCH_SMOKE);
-      blastAt(s, cx, cy, 24, ease(t, hit, hit + 0.75));
-      shockRing(s, INK.fireCore, cx, cy, 50, ease(t, hit, hit + 0.6));
-      shockRing(s, INK.white, cx, cy, 38, ease(t, hit + 0.08, hit + 0.6));
-    },
-  },
-  {
-    // 일제 포격: 1.5초 동안 로켓 여섯 발이 잇달아 나가 몰려든 무리 전체를 덮는다
-    id: 'heavy_barrage',
-    loop: 3.6,
-    still: 1.6,
-    draw(s, t) {
-      const flight = 0.42;
-      for (const [j, [x, y]] of BARRAGE_HITS.entries()) if (t > barrageAt(j) + flight) scorch(s, x, y, 13, 0.5 * (1 - ease(t, 3, 3.5)));
-      for (const [i, [x, y, j]] of BARRAGE_FOES.entries()) {
-        const hitAt = barrageAt(j) + flight + 0.02;
-        foe(s, x + 6 * hitAt, y, t, { i, hitAt, push: [(x - BARRAGE_HITS[j][0]) * 1.2, (y - 6 - BARRAGE_HITS[j][1]) * 1.2] });
-      }
-      arrive(s, BARRAGE_FOES.map(([x, y, j]) => [x + 6 * (barrageAt(j) + flight + 0.02), y] as const), t, 3.6);
-      let act: ReturnType<typeof launching> = null;
-      for (let j = 0; j < 6; j++) act = within(t, barrageAt(j), barrageAt(j) + 0.2) ? { kind: 'rocket', k: ease(t, barrageAt(j), barrageAt(j) + 0.2) } : act;
-      s.soldier('heavy', 24, 62, t, { gun: 'hmg', act });
-      for (const [j, [x, y]] of BARRAGE_HITS.entries()) {
-        const at = barrageAt(j);
-        puff(s, 18 - (j % 2) * 3, 52 + (j % 3) * 2, 5, ease(t, at, at + 0.6), LAUNCH_SMOKE);
-        rocket(s, t, at, at + flight, x, y, BARRAGE_ARC[j], 38, 49);
-        blastAt(s, x, y, 23, ease(t, at + flight, at + flight + 0.95));
-      }
-    },
-  },
-  {
-    // 화력 폭풍: 폭발 자리에 불길이 남아, 뒤따라 들어오는 적이 타 쓰러진다
-    id: 'heavy_firestorm',
-    loop: 3.8,
-    still: 1.82,
-    draw(s, t) {
-      const [hit, out] = [0.65, 3.3];
-      const [cx, cy] = [112, 60];
-      const first: readonly Spot[] = [[118, 54], [104, 58], [124, 64], [110, 68]];
-      /** 뒤따라 뛰어드는 무리: [t = 0 의 x, 발밑 y] */
-      const late: readonly Spot[] = [[172, 56], [158, 62], [200, 66], [186, 60]];
-      if (t > hit) scorch(s, cx, cy, 22, 0.55 * (1 - ease(t, 3.3, 3.8)));
-      if (within(t, hit + 0.15, out)) s.fire(cx, cy, 23, t, out - t);
-      for (const [i, [x, y]] of first.entries()) foe(s, x + 4, y, t, { i, hitAt: hit + i * 0.02, push: [(x - cx) * 0.6, (y - 6 - cy) * 0.6] });
-      const burnt: [number, number, number][] = [];
-      for (const [i, [x, y]] of [...late].sort((a, b) => a[1] - b[1]).entries()) {
-        const hitAt = (x - (cx + 14)) / 26;
-        const at = foe(s, x, y, t, { i: i + 4, speed: 26, hitAt, push: [-5, 0] });
-        burnt.push([at.x, at.ground, hitAt]);
-      }
-      arrive(s, first.map(([x, y]) => [x + 4, y] as const), t, 3.8);
-      s.soldier('heavy', 26, 64, t, { gun: 'hmg', act: launching(t, 0.25) });
-      rocket(s, t, 0.25, hit, cx - 2, cy);
-      puff(s, 20, 54, 5, ease(t, 0.25, 0.85), LAUNCH_SMOKE);
-      blastAt(s, cx, cy, 30, ease(t, hit, hit + 0.85));
-      // 불에 들어선 적에게 옮겨 붙는 불꽃
-      for (const [x, y, hitAt] of burnt) {
-        const k = ease(t, hitAt - 0.1, hitAt + 0.5);
-        if (k <= 0 || k >= 1) continue;
-        for (let j = 0; j < 3; j++) {
-          const h = 4 + ((Math.floor(t * 14) + j) % 3) * 2;
-          box(s, INK.fire, x - 4 + j * 3, y - 8 - h, 2, h);
-          box(s, INK.fireCore, x - 4 + j * 3, y - 8 - (h >> 1), 1, h >> 1);
-        }
-        sparks(s, x, y - 10, k, INK.fire, 6, 8);
-      }
-    },
-  },
   {
     // 가속 사격: 쉬지 않고 쏘면 발밑 눈금이 달아오르며 탄 줄기가 촘촘해진다
     id: 'heavy_spin_up',
@@ -473,7 +231,7 @@ export const HEAVY_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 탄띠 급탄: 같이 탄이 떨어져도 탄띠를 건 아래쪽은 먼저 다시 쏘고(짧은 장전) 더 오래 쏜다(탄창 한 칸 더)
+    // 탄띠 급탄: 같이 탄이 떨어져도 아래쪽은 장전 없이 새 탄띠를 이어 걸고 곧바로 다시 쏜다. 위쪽(능력 없음)은 그동안 장전한다
     id: 'heavy_ammo_belt',
     loop: BELT.loop,
     still: 1.62,
@@ -491,7 +249,7 @@ export const HEAVY_SCENES: readonly SceneArt[] = [
           if (t < 0.5) foe(s, start(j), ground, t + BELT.loop, { i: j + r * 7, speed: BELT.speed, hitAt: kills[j], push: [4, 0] });
         }
         const firing = !loading && beat(u, 0.09, row.resume) < 0.5;
-        s.soldier('heavy', 26, ground, t, { gun: 'hmg', n: r, firing, reload: loading ? ease(t, BELT.dry, row.resume) : null });
+        s.soldier('heavy', 26, ground, t, { gun: 'hmg', n: r, firing, reload: loading && r === 0 ? ease(t, BELT.dry, row.resume) : null });
         if (r === 1) {
           // 발치의 탄통과 총으로 이어진 탄띠
           box(s, INK.dark, 7, ground - 6, 10, 7);
@@ -514,7 +272,7 @@ export const HEAVY_SCENES: readonly SceneArt[] = [
           for (let x = 2; x < 160; x += 6) box(s, '#3a3c4a', x, 47, 3, 1);
         }
         const frac = loading ? ease(t, BELT.dry, row.resume) : 1 - (u - row.resume) / (end - row.resume);
-        ammoBar(s, 26, ground - 30, row.mag, frac, loading, r === 1);
+        ammoBar(s, 26, ground - 30, row.mag, frac, loading, r === 1 && within(t, BELT.dry, row.resume + 0.3));
       }
     },
   },
@@ -607,6 +365,389 @@ export const HEAVY_SCENES: readonly SceneArt[] = [
           const f = BRACE_FOES.find((o) => o[0] > at + 0.04) ?? BRACE_FOES[BRACE_FOES.length - 1];
           tracer(s, mx, my, start(f) - BRACE.speed * (at + 0.2), f[2] - 7 + (hash(n) - 0.5) * 5, k, 'conventional', 10, true);
         }
+      }
+    },
+  },  {
+    // 고폭탄 띠: 탄띠에 섞인 주황 탄이 맞은 자리에서 작게 터져 곁의 적까지 쓰러뜨린다
+    id: 'heavy_he_rounds',
+    loop: 3.5,
+    still: 1.48,
+    draw(s, t) {
+      const [x, g] = [26, 64];
+      const [mx, my] = gunTip(x, g, 'mg');
+      for (const [j, [cx, cy]] of HE_CLUMPS.entries()) if (t > heAt(j)) scorch(s, cx, cy - 4, 9, 0.45 * (1 - ease(t, 3, 3.45)));
+      const draws: [number, () => void][] = [];
+      for (const [j, [cx, cy]] of HE_CLUMPS.entries()) {
+        for (const [n, [ox, oy]] of HE_MATES.entries()) {
+          draws.push([cy + oy, () => void foe(s, cx + ox + HE.speed * heAt(j), cy + oy, t, { i: j * 3 + n, speed: HE.speed, hitAt: heAt(j) + 0.02 + n * 0.02, push: [ox * 0.9 + 4, oy * 0.9] })]);
+        }
+      }
+      for (const [, draw] of draws.sort((a, b) => a[0] - b[0])) draw();
+      arrive(s, HE_CLUMPS.flatMap(([cx, cy], j) => HE_MATES.map(([ox, oy]) => [cx + ox + HE.speed * heAt(j), cy + oy] as const)).filter(([fx]) => fx < 166), t, 3.5, HE.speed);
+      const now = HE_CLUMPS[Math.min(4, Math.max(0, Math.floor((t - HE.from) / (HE.each * HE.every))))];
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: firingAt(t, HE.from, HE.to, HE.every), spin: 0.5, aimX: 1, aimY: (now[1] - 7 - my) / 90 });
+      // 발밑의 탄띠: 여섯 발마다 주황 탄이 끼어 있다
+      const fired = Math.max(0, Math.floor((Math.min(t, HE.to) - HE.from) / HE.every));
+      box(s, INK.dark, x - 14, g + 3, 28, 5);
+      for (let i = 0; i < 13; i++) {
+        const he = (fired + i) % HE.each === HE.each - 1;
+        box(s, he ? INK.fire : '#8a6b2c', x - 13 + i * 2, g + (he ? 4 : 5), 1, he ? 3 : 2);
+      }
+      for (let n = 0; HE.from + n * HE.every < HE.to; n++) {
+        const at = HE.from + n * HE.every;
+        const j = Math.min(4, Math.floor(n / HE.each));
+        const he = n % HE.each === HE.each - 1;
+        const [tx, ty] = [HE_CLUMPS[j][0] + HE.speed * (heAt(j) - at - HE.flight), HE_CLUMPS[j][1] - 7 + (he ? 0 : (hash(n) - 0.5) * 7)];
+        const k = (t - at) / HE.flight;
+        tracer(s, mx, my, tx, ty, k, 'conventional', he ? 13 : 8, true);
+        if (he && k > 0 && k < 1) {
+          // 굵은 주황 탄두
+          const [hx, hy] = [lerp(mx, tx, k), lerp(my, ty, k)];
+          box(s, INK.dark, hx - 2, hy - 2, 6, 5);
+          box(s, INK.fire, hx - 1, hy - 1, 4, 3);
+          box(s, INK.white, hx + 1, hy, 2, 1);
+        }
+      }
+      for (const [j, [cx, cy]] of HE_CLUMPS.entries()) {
+        blastAt(s, cx, cy - 7, 15, ease(t, heAt(j), heAt(j) + 0.5));
+        shockRing(s, INK.fireCore, cx, cy - 7, 17, ease(t, heAt(j), heAt(j) + 0.35));
+      }
+    },
+  },
+  {
+    // 총 방패: 앞에 편 방탄판과 함께 걷는다. 적의 탄은 판에 막혀 튀고, 달려든 무리는 부딪혀 밀려난다
+    id: 'heavy_gun_shield',
+    loop: SHIELD.loop,
+    still: 1.68,
+    draw(s, t) {
+      const { x, g, px, top, bottom, on, off } = SHIELD;
+      // 뒤로 흐르는 바닥 자국 (걷는 중)
+      for (let r = 0; r < 8; r++) for (let n = 0; n < 5; n++) box(s, r % 3 ? '#30323f' : '#11121a', hash(r + 200) * 48 + n * 48 - 16 * t - 8, 42 + r * 6 + (n % 2), 3 + (r % 2), 1);
+      const open = ease(t, on, on + 0.25) - ease(t, off, off + 0.25);
+      const up = within(t, on + 0.1, off + 0.1);
+      const [mx, my] = gunTip(x, g, 'mg');
+      const arrows: (() => void)[] = [];
+      const kills: Kill[] = [];
+      for (const [i, f] of SHIELD_FOES.entries()) {
+        const [y, , dieAt] = f;
+        const { x: fx, phase } = bumpX(f, Math.min(t, dieAt));
+        kills.push([dieAt, bumpX(f, dieAt).x, y]);
+        if (t >= dieAt) {
+          if (t < dieAt + 0.45) s.alien('chaser', fx + 5 * easeOut((t - dieAt) / 0.3), y, { act: 'die', k: (t - dieAt) / 0.45, flash: t < dieAt + 0.08 });
+          continue;
+        }
+        s.alien('chaser', fx, y, phase >= 0 && phase < 0.25 ? { act: 'hurt', k: 0, flash: phase < 0.08 } : { act: 'move', k: t * 2.4 + hash(i) });
+        if (phase >= 0 && phase < 0.45) arrows.push(() => pushArrow(s, px + 12, y - 9, 1, 0, phase / 0.45, INK.white));
+      }
+      kills.sort((a, b) => a[0] - b[0]);
+      // 원거리 적과 그 탄
+      let flash = false;
+      const hits: (() => void)[] = [];
+      for (const [y, shots] of SHIELD_SPITS) {
+        const aiming = shots.find((at) => within(t, at - 0.35, at + 0.1));
+        s.alien('spitter', 148, y, aiming === undefined ? { act: 'move', k: 0 } : t < aiming ? { act: 'wind', k: ease(t, aiming - 0.35, aiming) } : { act: 'strike', k: ease(t, aiming, aiming + 0.1) });
+        for (const at of shots) {
+          const k = (t - at) / 0.32;
+          const hy = lerp(y - 9, (top + bottom) / 2 - 8, 0.45);
+          if (k > 0 && k < 1) s.shot('plasma', lerp(138, px + 5, k), lerp(y - 9, hy, k), Math.PI, t);
+          const since = ease(t, at + 0.32, at + 0.62);
+          if (since > 0 && since < 1) {
+            flash ||= since < 0.25;
+            hits.push(() => {
+              sparks(s, px + 5, hy, since, '#b8f27a', 7, 9);
+              hexFlash(s, px + 4, hy, 7, since, INK.shield);
+            });
+          }
+        }
+      }
+      s.soldier('heavy', x, g, t, { gun: 'hmg', moving: true, firing: firingAt(t, 1.3, 3.1, 0.09), spin: 0.5 });
+      plate(s, px + 5, top, px - 5, bottom, open, flash && up);
+      if (up) gunline(s, t, mx, my, kills, { from: 1.3, to: 3.1, every: 0.09, speed: 0, thick: true });
+      for (const draw of hits) draw();
+      for (const draw of arrows) draw();
+    },
+  },
+  {
+    // 발 묶기: 여섯 번 맞은 적(머리 위 눈금)이 자물쇠가 걸려 그 자리에 아예 멈춰 선다
+    id: 'heavy_lockdown',
+    loop: 3.6,
+    still: 1.86,
+    draw(s, t) {
+      const [x, g] = [26, 64];
+      const [mx, my] = gunTip(x, g, 'mg');
+      const locked = within(t, lockAt, LOCK.die);
+      const bx = lockX(t);
+      const hits = Math.max(0, Math.min(LOCK.hits, Math.floor((t - LOCK.from - LOCK.flight) / LOCK.every) + 1));
+      // 뒤따르는 둘
+      const tail: readonly Kill[] = [[2.95, 122, 52], [3.25, 118, 76]];
+      foe(s, tail[0][1] + LOCK.speed * tail[0][0], tail[0][2], t, { i: 1, speed: LOCK.speed, hitAt: tail[0][0], push: [5, 0] });
+      if (locked) {
+        // 발밑의 죔쇠
+        ringAt(s, INK.dark, bx, LOCK.g, 11, 2, 2);
+        ringAt(s, INK.spark, bx, LOCK.g - 1, 11, 2, 2);
+      }
+      if (t < lockAt) {
+        const since = (t - LOCK.from - LOCK.flight) % LOCK.every;
+        s.alien('brute', bx, LOCK.g, { act: 'move', k: t * 1.8, flash: hits > 0 && since >= 0 && since < 0.05 });
+      } else if (t < LOCK.die) s.alien('brute', bx, LOCK.g, { act: t < lockAt + 0.25 ? 'hurt' : 'move', k: 0, flash: t < lockAt + 0.08 });
+      else if (t < LOCK.die + 0.45) s.alien('brute', bx + 6 * easeOut((t - LOCK.die) / 0.3), LOCK.g, { act: 'die', k: (t - LOCK.die) / 0.45, flash: t < LOCK.die + 0.08 });
+      foe(s, tail[1][1] + LOCK.speed * tail[1][0], tail[1][2], t, { i: 2, speed: LOCK.speed, hitAt: tail[1][0], push: [5, 0] });
+      arrive(s, [[LOCK.x, LOCK.g]], t, 3.6, LOCK.speed, 'brute');
+      const aim = t < LOCK.die ? LOCK.g : t < tail[0][0] ? tail[0][2] : tail[1][2];
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: firingAt(t, LOCK.from, 3.25, 0.08), spin: 0.5, aimX: 1, aimY: (aim - g) / 90 });
+      for (let n = 0; LOCK.from + n * 0.08 < LOCK.die; n++) {
+        const at = LOCK.from + n * 0.08;
+        tracer(s, mx, my, lockX(at + LOCK.flight) - 4, LOCK.g - 12 + (hash(n) - 0.5) * 8, (t - at) / LOCK.flight, 'conventional', 8, true);
+      }
+      gunline(s, t, mx, my, tail, { from: LOCK.die, to: 3.25, every: 0.08, speed: LOCK.speed, thick: true });
+      if (t < LOCK.die) {
+        // 맞은 횟수: 여섯 칸이 차면 자물쇠가 걸린다
+        if (!locked) pips(s, bx, LOCK.g - 36, hits, LOCK.hits, INK.spark, 2);
+        else {
+          padlock(s, bx, LOCK.g - 34 - (t < lockAt + 0.15 ? 2 : 0), t < lockAt + 0.15);
+          // 풀릴 때까지 줄어드는 금
+          box(s, INK.dark, bx - 7, LOCK.g - 28, 15, 3);
+          box(s, INK.spark, bx - 6, LOCK.g - 27, Math.round(13 * (1 - ease(t, lockAt, LOCK.die))), 1);
+        }
+      }
+      shockRing(s, INK.spark, bx, LOCK.g - 8, 22, ease(t, lockAt, lockAt + 0.4));
+    },
+  },
+  {
+    // 긴 총열: 탄이 전의 사거리(회색 점선 호)를 넘어 멀리 가고, 줄지어 선 셋을 한 줄로 꿰뚫는다
+    id: 'heavy_long_barrel',
+    loop: 3.2,
+    still: 0.84,
+    draw(s, t) {
+      const [x, g] = [22, 62];
+      const [bx, my] = gunTip(x, g, 'mg');
+      const mx = bx + 5;
+      const [was, now] = [66, 116];
+      /** [각, 쏘기 시작하는 시각] */
+      const rows = [[-0.14, 0.5], [0.16, 1.4], [0.01, 2.3]] as const;
+      // 전의 사거리와 늘어난 사거리
+      for (let a = -0.62; a <= 0.62; a += 0.07) box(s, INK.steel, bx + Math.cos(a) * was, my + Math.sin(a) * was, 2, 1);
+      const reach = lerp(was, now, easeOut(ease(t, 0.05, 0.45)));
+      s.globalAlpha = 0.8;
+      for (let a = -0.4; a <= 0.4; a += 0.06) box(s, INK.white, bx + Math.cos(a) * reach, my + Math.sin(a) * reach, 2, 1);
+      s.globalAlpha = 1;
+      for (const side of [-1, 1]) pushArrow(s, bx + Math.cos(side * 0.3) * was, my + Math.sin(side * 0.3) * was, Math.cos(side * 0.3), Math.sin(side * 0.3), ease(t, 0.05, 0.6), INK.white);
+      const draws: [number, () => void][] = [];
+      const pierced: (() => void)[] = [];
+      for (const [r, [a, at]] of rows.entries()) {
+        for (let n = 0; n < 3; n++) {
+          const d = 76 + n * 14;
+          const hitAt = at + 0.12 + n * 0.1;
+          const [fx, fy] = [bx + Math.cos(a) * d, my + Math.sin(a) * d + 7 + (n % 2 ? 1 : -1)];
+          draws.push([fy, () => {
+            const f = foe(s, fx + 4 * hitAt, fy, t, { i: r * 3 + n, speed: 4, hitAt, push: [6, a * 12] });
+            pierced.push(() => sparks(s, f.x + 3, fy - 8, ease(t, hitAt, hitAt + 0.3), INK.fireCore, 6, 7));
+          }]);
+        }
+      }
+      for (const [, draw] of draws.sort((p, q) => p[0] - q[0])) draw();
+      const cur = rows.find(([, at]) => within(t, at - 0.25, at + 0.55));
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: rows.some(([, at]) => firingAt(t, at, at + 0.4, 0.08)), spin: 0.5, aimX: 1, aimY: cur ? Math.sin(cur[0]) : 0 });
+      // 길어진 총열
+      const tilt = cur ? Math.sin(cur[0]) * 5 : 0;
+      line(s, INK.dark, bx - 1, my - 1, mx, my - 1 + tilt, 3);
+      line(s, '#c9ced6', bx, my, mx, my + tilt, 1);
+      for (const [a, at] of rows) {
+        for (let n = 0; n < 5; n++) {
+          const k = (t - at - n * 0.08) / 0.3;
+          if (k <= 0 || k >= 1) continue;
+          const [ux, uy] = [Math.cos(a), Math.sin(a)];
+          // 지나온 길이 한 줄로 남는다
+          s.globalAlpha = 0.3;
+          line(s, INK.fireCore, mx + ux * 4, my + uy * 4, mx + ux * k * now, my + uy * k * now, 1);
+          s.globalAlpha = 1;
+          tracer(s, mx, my, mx + ux * now, my + uy * now, k, 'conventional', 16, true);
+        }
+      }
+      for (const draw of pierced) draw();
+    },
+  },
+  {
+    // 전방위 사격: 둘러싸이면 제자리에서 한 바퀴를 돌며 쏟아붓는다. 도는 쪽을 따라 둘레의 적이 차례로 쓰러진다
+    id: 'heavy_ring_fire',
+    loop: 3.4,
+    still: 1.3,
+    draw(s, t) {
+      const { x, g, from, to, every } = RING;
+      const on = within(t, from, to);
+      const now = on ? ringAngle(t) : 0;
+      const [py, squash] = [g - 7, 0.7];
+      if (on) {
+        // 도는 쪽을 알리는 발밑의 꼬리
+        for (let d = 0; d < 2.6; d += 0.16) {
+          s.globalAlpha = 0.85 * (1 - d / 2.6);
+          box(s, INK.white, x + Math.cos(now - d) * 19 - 1, g - 2 + Math.sin(now - d) * 12, 2, 2);
+        }
+        s.globalAlpha = 1;
+      }
+      const draw = (front: boolean): void => {
+        for (const [i, [a, r, speed, hitAt]] of RING_FOES.entries()) {
+          if (Math.sin(a) >= 0 !== front) continue;
+          closer(s, x, g, a, r, t, { i, speed, hitAt, push: 9 });
+          const k = ease(t, 2.95, 3.4);
+          if (k > 0 && i < 7) {
+            s.globalAlpha = k;
+            closer(s, x, g, a, r, t - 3.4, { i, speed });
+            s.globalAlpha = 1;
+          }
+        }
+      };
+      draw(false);
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: firingAt(t, from, to, every), spin: ease(t, from, from + 0.4), faceX: Math.cos(now), faceY: Math.sin(now), aimX: Math.cos(now), aimY: Math.sin(now) });
+      draw(true);
+      for (let i = 0; from + i * every < to; i++) {
+        const at = from + i * every;
+        const a = ringAngle(at);
+        const [ux, uy] = [Math.cos(a), Math.sin(a) * squash];
+        tracer(s, x + ux * 15, py + uy * 15, x + ux * 66, py + uy * 66, (t - at) / 0.2, 'conventional', i % 3 ? 8 : 12, true);
+      }
+    },
+  },
+  {
+    // 사선 엄호: 동료가 맞으면 그 동료 둘레(파란 고리)의 적만 골라 빠르게 쏜다. 제 앞의 적은 잠시 미룬다
+    id: 'heavy_ally_cover',
+    loop: COVER.loop,
+    still: 1.52,
+    draw(s, t) {
+      const { hx, hg, ax, ag, hit, from, to, every } = COVER;
+      const [mx, my] = gunTip(hx, hg, 'mg');
+      const on = within(t, hit + 0.1, to + 0.2);
+      if (on) {
+        // 지켜 주는 범위
+        const r = 31 + (beat(t, 0.5) < 0.5 ? 0 : 1);
+        ringAt(s, INK.dark, ax, ag - 7, r, 2, 2);
+        ringAt(s, INK.ally, ax, ag - 8, r, 2, 2);
+      }
+      const draw = (front: boolean): void => {
+        for (const [i, f] of COVER_FOES.entries()) {
+          if (Math.sin(f[0]) >= 0 !== front) continue;
+          closer(s, ax, ag, f[0], 30, t, { i, speed: 6, hitAt: f[1], push: 8 });
+        }
+      };
+      draw(false);
+      s.soldier('infantry', ax, ag, t, { gun: 'assaultRifle', n: 1, hitFlash: within(t, hit, hit + 0.08), firing: within(t, 1.5, 1.56) || within(t, 2.3, 2.36), ...(within(t, hit, hit + 0.2) ? { act: { kind: 'hit', k: ease(t, hit, hit + 0.2) } } : {}) });
+      cellsBar(s, ax, ag, t < hit ? 3 : 2, 3, { lost: ease(t, hit, hit + 0.5) });
+      draw(true);
+      // 기관총병 앞의 적: 엄호하는 동안은 그대로 다가오고, 끝나면 쓰러진다
+      const own: readonly Kill[] = [[2.9, 96, 78], [3.15, 104, 84]];
+      for (const [i, k] of own.entries()) foe(s, k[1] + 8 * k[0], k[2], t, { i: i + 6, speed: 8, hitAt: k[0], push: [5, 0] });
+      const d = Math.hypot(ax - mx, ag - 8 - my);
+      const covering = within(t, from - 0.15, to);
+      s.soldier('heavy', hx, hg, t, { gun: 'hmg', firing: firingAt(t, from, to, every) || firingAt(t, to + 0.12, 3.15, 0.09), spin: covering ? 1 : 0.4, aimX: covering ? (ax - mx) / d : 1, aimY: covering ? (ag - 8 - my) / d : 0.1 });
+      guardRing(s, ax, ag, ease(t, hit, hit + 0.3), 'lost');
+      for (let n = 0; from + n * every < to; n++) {
+        const at = from + n * every;
+        const f = COVER_FOES.find((o) => o[1] > at + 0.04) ?? COVER_FOES[COVER_FOES.length - 1];
+        const [fx, fy] = coverAt(f, at + 0.18);
+        tracer(s, mx, my - 2, fx, fy - 7 + (hash(n) - 0.5) * 4, (t - at) / 0.18, 'conventional', 9, true);
+      }
+      gunline(s, t, mx, my, own, { from: to + 0.12, to: 3.15, every: 0.09, speed: 8, thick: true });
+      if (within(t, hit + 0.05, hit + 0.6)) targetMark(s, ax, ag - 10, 13, t, INK.ally);
+    },
+  },
+  {
+    // 겹탄막: 탄막이 앞과 등 뒤 두 부채로 함께 훑는다. 앞뒤에서 몰려든 무리가 한꺼번에 쓸린다
+    id: 'heavy_twin_sweep',
+    loop: 3,
+    still: 1.2,
+    draw(s, t) {
+      const [x, g] = [TWIN.x, TWIN.y + 7];
+      const back: Sweep = { ...TWIN, x: TWIN.x - 4, dir: -1 };
+      const on = within(t, TWIN.from, TWIN.to);
+      if (on) {
+        s.globalAlpha = 0.32;
+        cone(s, INK.white, TWIN.x, TWIN.y, TWIN.half + 0.06, 84, true);
+        cone(s, INK.white, back.x, back.y, TWIN.half + 0.06, 84, true, -1);
+        s.globalAlpha = 1;
+      }
+      const spots: Spot[] = [];
+      for (const dir of [1, -1] as const) {
+        const c = dir > 0 ? TWIN : back;
+        for (const [i, [d, a]] of TWIN_FAN.entries()) {
+          const hitAt = sweepHit(c, a, d);
+          const [fx, fy] = [c.x + dir * Math.cos(a) * d + dir * 4 * hitAt, c.y + Math.sin(a) * d + 7];
+          foe(s, fx, fy, t, { i: i + (dir > 0 ? 0 : 5), dir: dir > 0 ? 4 : 0, speed: dir * 4, hitAt, push: [dir * 7 * Math.cos(a), 7 * Math.sin(a)] });
+          if (dir > 0) spots.push([fx, fy]);
+          else if (t > 2.55) {
+            s.globalAlpha = ease(t, 2.55, 3);
+            s.alien('chaser', fx - 4 * (3 - t), fy, { act: 'move', k: t * 2 + i, dir: 0 });
+            s.globalAlpha = 1;
+          }
+        }
+      }
+      arrive(s, spots, t, 3, 4);
+      const now = on ? sweepAngle(TWIN, t) : 0;
+      s.soldier('heavy', x, g, t, { gun: 'hmg', firing: firingAt(t, TWIN.from, TWIN.to, TWIN.every), spin: ease(t, TWIN.from, TWIN.from + 0.5), aimX: Math.cos(now), aimY: Math.sin(now) });
+      if (firingAt(t, TWIN.from, TWIN.to, TWIN.every)) {
+        // 등 뒤로 나가는 총구 불꽃
+        const [fx, fy] = [back.x - Math.cos(now) * 9, back.y + Math.sin(now) * 9];
+        box(s, INK.fire, fx - 3, fy - 2, 5, 4);
+        box(s, INK.white, fx - 1, fy - 1, 3, 2);
+      }
+      sweepFire(s, t, TWIN);
+      sweepFire(s, t, back);
+    },
+  },
+  {
+    // 요새: 방탄판 세 장이 분대를 둘러 펴지고, 그 틈으로 모두가 거치한 듯 굵고 곧은 탄을 쏜다. 판에 붙은 적은 들어오지 못한다
+    id: 'heavy_fortress',
+    loop: FORT.loop,
+    still: 1.52,
+    draw(s, t) {
+      const { cx, cy, on, off, loop } = FORT;
+      const open = ease(t, on, on + 0.3) - ease(t, off, off + 0.25);
+      const up = within(t, on + 0.2, off);
+      const [from, to] = [0.55, 2.95];
+      // 둘레의 발밑 고리
+      if (up) {
+        s.globalAlpha = 0.3;
+        for (let a = 0; a < Math.PI * 2; a += 0.12) box(s, INK.white, cx + Math.cos(a) * FORT.r, cy + Math.sin(a) * FORT.r * 0.7, 2, 1);
+        s.globalAlpha = 1;
+      }
+      /** 판에 막힌 적: [각, 거리] */
+      const stuck = [[-1.2, 46], [-0.75, 47], [0.9, 47], [1.3, 46], [3.0, 46], [-2.95, 47]] as const;
+      /** 왼쪽 틈으로 오는 적: [각, 쓰러지는 시각] */
+      const gaps = [[-2.1, 1.1], [-2.2, 2.2], [2.15, 1.5], [2.05, 2.6]] as const;
+      const far = (i: number): void => {
+        const [a, r] = stuck[i];
+        // 판이 펴지면 밀려나 그 앞에서 발만 구른다
+        const d = r - 6 * (1 - ease(t, on, on + 0.3)) + (t > off ? -6 * ease(t, off, loop) : 0);
+        s.alien('chaser', cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.7, { act: 'move', k: t * 1.4 + i * 0.3, dir: Math.cos(a) >= 0 ? 4 : 0 });
+      };
+      const gap = (i: number): void => void closer(s, cx, cy, gaps[i][0], 44 + 12 * gaps[i][1], t, { i: i + 8, speed: 12, hitAt: gaps[i][1], push: 7 });
+      far(0);
+      far(1);
+      gap(0);
+      gap(1);
+      plate(s, ...FORT_PLATES[0], open);
+      far(5);
+      far(4);
+      plate(s, ...FORT_PLATES[2], open);
+      for (const [i, k] of [...FORT_KILLS.entries()].sort((a, b) => a[1][2] - b[1][2])) foe(s, k[1] + 14 * k[0], k[2], t, { i, speed: 14, hitAt: k[0], push: [6, 0] });
+      const firing = firingAt(t, from, to, 0.08);
+      s.soldier('infantry', 56, 54, t, { gun: 'assaultRifle', face: -1, aimX: -0.75, aimY: -0.66, firing: firingAt(t, from, to, 0.16) });
+      s.soldier('heavy', 76, 64, t, { gun: 'hmg', firing, spin: 0.7 });
+      s.soldier('assault', 58, 74, t, { gun: 'pumpShotgun', face: -1, aimX: -0.75, aimY: 0.66, firing: firingAt(t, from + 0.2, to, 0.45) });
+      gap(2);
+      gap(3);
+      far(2);
+      far(3);
+      plate(s, ...FORT_PLATES[1], open);
+      // 세 사람의 굵은 탄 줄기
+      const [mx, my] = gunTip(76, 64, 'mg');
+      gunline(s, t, mx, my, FORT_KILLS, { from, to, every: 0.08, speed: 14, thick: true, len: 12 });
+      for (let n = 0; from + n * 0.16 < to; n++) tracer(s, 46, 43, 12, 14, (t - from - n * 0.16) / 0.16, 'conventional', 10, true);
+      for (let n = 0; from + 0.2 + n * 0.45 < to; n++) tracer(s, 48, 72, 14, 96, (t - from - 0.2 - n * 0.45) / 0.16, 'conventional', 10, true);
+      // 거치 표시: 펴지는 순간 총구에 흰 꺾쇠
+      if (within(t, on + 0.2, on + 0.75)) {
+        targetMark(s, mx - 6, my + 1, 6, t, INK.white);
+        targetMark(s, 48, 45, 5, t, INK.white);
+        targetMark(s, 50, 70, 5, t, INK.white);
       }
     },
   },

@@ -260,28 +260,44 @@ export function advanceDays(layout: BaseLayout, days: number): { layout: BaseLay
   for (let d = 0; d < Math.max(0, Math.floor(days)); d++) {
     next.day += 1;
     for (const j of next.jobs) if (j.active) j.daysLeft -= 1;
-    const done = next.jobs.filter((j) => j.active && j.daysLeft <= 0).sort((a, b) => a.id - b.id);
-    for (const j of done) {
-      const cell = next.cells[cellIndex(j.floor, j.col)];
-      if (j.kind === 'excavate') {
-        cell.excavated = true;
-        events.push({ kind: 'excavated', floor: j.floor, col: j.col, day: next.day });
-      } else if (j.kind === 'repair') {
-        // 수리 완료: 손상을 지운다. 공작동 인접 환급은 수리에 적용하지 않는다 (13-base-defense 4.2절)
-        delete cell.damaged;
-        if (cell.facility) events.push({ kind: 'repaired', floor: j.floor, col: j.col, facility: cell.facility, day: next.day });
-      } else if (j.facility) {
-        cell.facility = j.facility;
-        const r = workshopRefund(next, j.paid.funds);
-        refund += r;
-        events.push({ kind: 'built', floor: j.floor, col: j.col, facility: j.facility, day: next.day, refund: r });
-      }
-    }
-    const doneIds = new Set(done.map((j) => j.id));
-    next.jobs = next.jobs.filter((j) => !doneIds.has(j.id));
-    activateWaiting(next, events);
+    refund += settleDone(next, events);
   }
   return { layout: next, events, refund };
+}
+
+/** 서둘러 끝내기 (결정 118): 진행 중인 작업 하나를 지금 끝낸다. 결과는 하루 진행으로 끝난 것과 같다 */
+export function finishJobNow(layout: BaseLayout, jobId: number): { layout: BaseLayout; events: BaseEvent[]; refund: number } {
+  const next = cloneLayout(layout);
+  const events: BaseEvent[] = [];
+  const job = next.jobs.find((j) => j.id === jobId && j.active);
+  if (job) job.daysLeft = 0;
+  return { layout: next, events, refund: settleDone(next, events) };
+}
+
+/** 남은 날이 없는 작업을 id 순서로 반영하고 대기 작업을 시작한다 (복사본에만). 공작동 인접 환급 합계를 돌려준다 */
+function settleDone(next: BaseLayout, events: BaseEvent[]): number {
+  let refund = 0;
+  const done = next.jobs.filter((j) => j.active && j.daysLeft <= 0).sort((a, b) => a.id - b.id);
+  for (const j of done) {
+    const cell = next.cells[cellIndex(j.floor, j.col)];
+    if (j.kind === 'excavate') {
+      cell.excavated = true;
+      events.push({ kind: 'excavated', floor: j.floor, col: j.col, day: next.day });
+    } else if (j.kind === 'repair') {
+      // 수리 완료: 손상을 지운다. 공작동 인접 환급은 수리에 적용하지 않는다 (13-base-defense 4.2절)
+      delete cell.damaged;
+      if (cell.facility) events.push({ kind: 'repaired', floor: j.floor, col: j.col, facility: cell.facility, day: next.day });
+    } else if (j.facility) {
+      cell.facility = j.facility;
+      const r = workshopRefund(next, j.paid.funds);
+      refund += r;
+      events.push({ kind: 'built', floor: j.floor, col: j.col, facility: j.facility, day: next.day, refund: r });
+    }
+  }
+  const doneIds = new Set(done.map((j) => j.id));
+  next.jobs = next.jobs.filter((j) => !doneIds.has(j.id));
+  activateWaiting(next, events);
+  return refund;
 }
 
 /** 가장 빨리 끝나는 작업까지 남은 일수 (없으면 null). 감시 진행이 멈출 시각을 잡을 때 쓴다 */

@@ -1,11 +1,21 @@
 // 분대 배속 수치 (docs/design/16-squads-and-fatigue.md 1절) [잠정].
 // 전투 중에만 오르는 "분대 레벨"(15 문서)과는 다른 기능이다.
 export const SQUAD_ROSTER = {
-  /** 분대 정원. 출격 인원(4~6명)보다 많을 수 있어 분대 안에서 교대한다 */
-  capacity: 6,
+  /** 분대 정원. 출격 인원(4~6명)보다 많아 나머지는 교대조로 쉰다 (19 문서 8절, 결정 112) */
+  capacity: 10,
   maxSquads: 4,
   /** 분대 이름 최대 글자 수 */
   nameMax: 12,
+} as const;
+
+/** 나갈 사람을 고를 때의 저울 (meta/sortiePick.ts) [잠정]. 단위는 피로 1이다 */
+export const SQUAD_PICK = {
+  /** 분대에 하나뿐인 병과가 겹칠 때의 부담. 분대에 n명이면 n분의 1로 준다 */
+  sameRole: 40,
+  /** 계급 하나의 값. 피로가 비슷하면 계급이 높은 대원이 먼저다 */
+  perRank: 2,
+  /** 단계(정상, 지침, 탈진)마다 더하는 부담 */
+  stagePenalty: [0, 20, 60],
 } as const;
 
 /** 처음 이름: 1분대, 2분대 … */

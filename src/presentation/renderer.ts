@@ -303,7 +303,7 @@ export class Renderer {
     for (const ev of events) {
       switch (ev.type) {
         case 'pulse':
-          this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 });
+          if (!this.shift.on) this.rings.push({ x: ev.x, y: ev.y, radius: ev.radius, life: 0.35, maxLife: 0.35 }); // 뱀서 전환에서는 충격 수류탄의 폭압 고리가 대신한다 (shiftFx.ts)
           break;
         case 'enemyKilled':
           this.aliens.noteKill(ev.kind, ev.x, ev.y); // 쓰러지는 동작 (파편·얼룩은 fx/). 응답회는 무릎을 꿇고 연막 속으로 사라진다
@@ -448,6 +448,7 @@ export class Renderer {
       drawCrowdRoles(ctx, state, at, inView); // 무리장 띠·연결선, 굳은 무리 (03 3.6.4)
       this.drawRings();
       this.drawProjectiles(state);
+      this.shift.drawTactics(ctx, state, at, inView); // 전술은 대원의 행동보다 먼저 그려 그 아래에 깔린다 (19 문서 10절)
       this.fx.drawMid(ctx, state); // 이펙트는 적 탄·조준 예고보다 아래
       this.shift.drawMid(ctx, state, at, inView);
       drawRivalAims(ctx, state);
@@ -455,6 +456,7 @@ export class Renderer {
       this.drawOrbit(state, at);
       if (!this.squad) this.drawPlayer(state, at); // 분대가 연결되면 분대 중심(앵커)의 단일 요원은 그리지 않는다 (작업 A 연결)
       drawGarrison(ctx, this.spritesEnabled ? this.sprites : null, state, at, inView); // 기지 방어전의 아군 방어조 (garrisonView.ts)
+      this.fx.classes.drawBursts(ctx, state); // 새 행동의 번쩍임: 무리와 드론 위, 대원 몸 아래
       if (this.squad) drawSquadBodies(ctx, this.spritesEnabled ? this.sprites : null, this.squad, at);
       this.drawPlayerFx(state);
       drawFieldFxOver(ctx, state, this.squad, at, inView); // 연막·보호 장막·전투 가속
@@ -697,6 +699,7 @@ export class Renderer {
       // 수류탄(점멸)·로켓(불꽃 깜박임): 폭발물 스프라이트
       if (pr.kind === 'grenade' || pr.kind === 'rocket') {
         if (pr.kind === 'grenade' && this.enhanced.lobs(pr.owner)) continue; // 기갑병의 어깨 유탄은 포물선으로 그린다 (enhanced/mechMoves.ts)
+        if (this.fx.classes.draws(pr)) continue; // 유도탄·작은 로켓·총열 유탄은 병과 효과가 몸까지 그린다 (fx/classFx.ts)
         const angle = Math.atan2(pr.vy, pr.vx);
         const frame = Math.floor(state.time * (pr.kind === 'grenade' ? 6 : 16)) % 2;
         const g = ord?.[pr.kind];
@@ -733,6 +736,10 @@ export class Renderer {
     const blades = orbitBladePositions(state);
     if (blades.length === 0) return;
     const ctx = this.ctx;
+    if (state.shift) {
+      this.shift.drawDrones(ctx, state, blades, time); // 무장 드론: 쏘는 쪽을 보는 쿼드콥터 (shift/tacticFx.ts)
+      return;
+    }
     const r = state.balance.weapons.orbit.bladeRadius;
     ctx.strokeStyle = 'rgba(159, 227, 255, 0.15)';
     ctx.lineWidth = 1;

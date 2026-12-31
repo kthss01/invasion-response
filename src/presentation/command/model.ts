@@ -3,9 +3,11 @@
 // 7.7에 없는 것은 "확장"으로 표시하고 모두 선택 필드로 둔다(메타 변환 함수가 채우지 않아도 화면이 동작한다).
 // 전략층 공통 계약(8.3)에 아직 없는 ID·종류 타입은 여기서 정의한다. 계약에 생기면 그쪽에서 가져온다(UfoClass·AirContact 는 이미 squad/contract).
 // 수치·명칭은 모두 [잠정]이다.
+import type { WingSeatView } from '../hangar/model';
 import type { SpeakerId } from '../../content/commandLines';
 import type { AirContact, MissionKind, UfoClass } from '../../squad/contract';
 import type { MissionIntelView } from '../base/missionIntel';
+import type { ProgressView } from '../progress/model';
 
 /** 1일 = 24시간, 1개월 = 30일 (04 문서 0.5) */
 export const HOURS_PER_DAY = 24;
@@ -23,9 +25,9 @@ export type RegionId = string;
 export type CampaignHour = number;
 /**
  * 미션 출처. 7.7의 7종 + 결정 49 확장: 'general'(지역 없는 일반 작전), 'rescue'(구조, 결정 50), 'supply'(자원 수급, 결정 51).
- * 구조·자원 미션은 다른 세션이 만드는 중이라 표시만 준비해 둔다. 'debris' = 공중에서 폭파한 비행체의 잔해 지대.
+ * 구조·자원 미션은 다른 세션이 만드는 중이라 표시만 준비해 둔다. 'debris' = 공중에서 폭파한 비행체의 잔해 지대, 'grounded' = 격추했지만 온전하게 내려앉은 비행체.
  */
-export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'debris' | 'landed' | 'council' | 'alienBase' | 'general' | 'rescue' | 'supply';
+export type MissionOrigin = 'story' | 'abduction' | 'terror' | 'crash' | 'debris' | 'grounded' | 'landed' | 'council' | 'alienBase' | 'general' | 'rescue' | 'supply';
 export type { UfoClass };
 export type PanicLevel = 0 | 1 | 2 | 3 | 4 | 5;
 export const PANIC_MAX = 5;
@@ -63,6 +65,8 @@ export interface CommandViewModel {
   news?: NewsView[];
   /** 왼쪽 대기열: 진행 중인 작업과 예정된 완료·도착 (남은 시간 순, 멈춘 것은 뒤에) */
   scheduled: ScheduledView[];
+  /** 진행 상황 (결정 118): 진행 중인 일·놀고 있는 자리·막 끝난 일. 지구본의 진행 띠가 쓴다 */
+  progress?: ProgressView;
   /** 왼쪽 '본부' 칸: 본부 알림·다음에 할 일·위기 (결정 93) */
   hq?: HqView;
 
@@ -78,6 +82,8 @@ export interface CommandViewModel {
   shortcuts?: ShortcutView[];
   /** 월간 보고 상세 (monthlyReport 카드에 서류로 보여 준다) */
   report?: MonthlyReportView | null;
+  /** 편대 자리 (wingSlotOpen 카드의 그림) */
+  wingSeats?: readonly WingSeatView[];
 }
 
 export interface AreaView {
@@ -177,6 +183,8 @@ export type CommandAlertType =
   | 'crashSite'
   /** 격추한 비행체가 공중에서 폭파했다 (잔해 회수 작전) */
   | 'debrisSite'
+  /** 격추한 비행체가 불시착했다 (강습 작전) */
+  | 'landingSite'
   | 'abduction'
   | 'terror'
   | 'councilMission'
@@ -200,6 +208,8 @@ export type CommandAlertType =
   | 'enhanceDone'
   /** 일반 모집 신병 도착 (결정 84) */
   | 'recruitArrived'
+  /** 편대 자리가 하나 더 열렸다 (19 문서 8절) */
+  | 'wingSlotOpen'
   | 'facilityDone'
   | 'excavationDone'
   /** 같이 끝난 기지 일을 한 장으로 묶은 보고 (결정 74) */
@@ -524,6 +534,7 @@ export function structureKey(vm: CommandViewModel): string {
     contacts: vm.contacts.map((c) => ({ ...c, hoursLeft: 0 })),
     missions: vm.missions.map((m) => ({ ...m, hoursLeft: m.hoursLeft === null ? null : 0 })),
     scheduled: vm.scheduled.map((s) => ({ ...s, hoursLeft: s.hoursLeft === null ? null : 0 })),
+    progress: vm.progress && { ...vm.progress, items: vm.progress.items.map((i) => ({ ...i, hoursLeft: i.hoursLeft === null ? null : 0 })) },
   });
 }
 
@@ -592,6 +603,7 @@ export const ORIGIN_NAMES: Record<MissionOrigin, string> = {
   terror: '테러',
   crash: '추락지 회수',
   debris: '잔해 회수',
+  grounded: '불시착 강습',
   landed: '착륙지 강습',
   council: '협약 특수 임무',
   alienBase: '외계 거점',
@@ -628,27 +640,28 @@ export function airContactOf(vm: CommandViewModel, contactId: string | undefined
 // ---------- 작전 종류 표시 (결정 49: 모양 + 색으로 구분) ----------
 
 /** 지도·목록의 작전 분류 */
-export type MissionCategory = 'story' | 'general' | 'ufo' | 'crash' | 'debris' | 'rescue' | 'supply';
+export type MissionCategory = 'story' | 'general' | 'ufo' | 'crash' | 'debris' | 'grounded' | 'rescue' | 'supply';
 
 /** 분류별 표시: 이름, 핀 모양, 한 글자 표식. 색은 CSS(.cat-<분류>) */
-export const CATEGORY_META: Record<MissionCategory, { label: string; shape: 'star' | 'circle' | 'diamond' | 'triangle' | 'shard' | 'cross' | 'square'; glyph: string }> = {
+export const CATEGORY_META: Record<MissionCategory, { label: string; shape: 'star' | 'circle' | 'diamond' | 'triangle' | 'shard' | 'hull' | 'cross' | 'square'; glyph: string }> = {
   story: { label: '스토리', shape: 'star', glyph: '★' },
   general: { label: '일반', shape: 'circle', glyph: '!' },
   ufo: { label: '비행체', shape: 'diamond', glyph: '◆' },
   crash: { label: '추락지', shape: 'triangle', glyph: '▲' },
   debris: { label: '잔해', shape: 'shard', glyph: '◣' },
+  grounded: { label: '불시착', shape: 'hull', glyph: '⬢' },
   rescue: { label: '구조', shape: 'cross', glyph: '+' },
   supply: { label: '자원', shape: 'square', glyph: '■' },
 };
 
 /** 범례 순서 */
-export const CATEGORY_ORDER: readonly MissionCategory[] = ['story', 'general', 'ufo', 'crash', 'debris', 'rescue', 'supply'];
+export const CATEGORY_ORDER: readonly MissionCategory[] = ['story', 'general', 'ufo', 'crash', 'debris', 'grounded', 'rescue', 'supply'];
 
 /** 작전 핀 → 분류. 스토리가 먼저다(4장 구조 작전도 스토리) */
 export function missionCategory(p: Pick<MissionPinView, 'origin' | 'kind'>): MissionCategory {
   if (p.origin === 'story') return 'story';
   if (p.origin === 'crash' || p.origin === 'landed') return 'crash';
-  if (p.origin === 'debris') return 'debris';
+  if (p.origin === 'debris' || p.origin === 'grounded') return p.origin;
   if (p.origin === 'rescue' || p.kind === 'rescue') return 'rescue';
   if (p.origin === 'supply') return 'supply';
   return 'general';

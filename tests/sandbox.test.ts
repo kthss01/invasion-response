@@ -1,7 +1,7 @@
 // 테스트 모드(샌드박스, 결정 40): 설정 정규화, 런 입력 변환, 보조 기능, 결과 요약, 분리 원칙(캠페인 저장 무변경)
 import { describe, expect, it, vi } from 'vitest';
 import { BALANCE } from '../src/content/balance';
-import { abilityOptions, ABILITIES } from '../src/content/classes';
+import { abilityOptions, ABILITIES, findAbility } from '../src/content/classes';
 import { foundryMods, newCampaign, SAVE_KEY, serializeSave } from '../src/meta';
 import { createAirRun } from '../src/air/state';
 import { stepAir } from '../src/air/air';
@@ -33,7 +33,8 @@ import { compareRows, groundSummary, SandboxEventTally } from '../src/sandbox/st
 import { attachSandbox, sandboxRequestExtraction, sandboxSpawn, setSandboxOptions } from '../src/sandbox/tools';
 import { setMoveInput, step } from '../src/simulation/simulation';
 import { chooseTactic } from '../src/simulation/shift';
-import { SHIFT, TACTIC_SLOTS } from '../src/content/survivorShift';
+import { SUPPLY_KINDS } from '../src/content/fieldSupply';
+import { BOOST_IDS, SHIFT, SUPPORT_IDS, TACTIC_SLOTS } from '../src/content/survivorShift';
 import { COMMAND_ORDER_LIST } from '../src/content/commandOrders';
 import { SQUAD_SPECIALTIES } from '../src/content/squadSpecialties';
 import { createRunState, type RunState } from '../src/simulation/state';
@@ -85,7 +86,7 @@ describe('테스트 모드 설정 정규화', () => {
     expect(rookie.rank).toBe(0);
     expect(rookie.gun).toBe('assaultRifle');
     expect(rookie.picks).toEqual([]);
-    const s = normalizeSoldier({ classId: 'assault', rank: 3, gun: 'lmg', picks: ['assault_grit', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
+    const s = normalizeSoldier({ classId: 'assault', rank: 4, gun: 'lmg', picks: ['assault_grit', 'sniper_pierce'], items: ['grenade', 'medkit', 'scope', 'nope'] });
     expect(s.gun).toBe('pumpShotgun');
     expect(s.picks).toEqual(['assault_grit']);
     expect(s.items).toHaveLength(SANDBOX_ITEM_SLOTS);
@@ -117,7 +118,19 @@ describe('테스트 설정 → 런 입력', () => {
     expect(ab).toContain('sniper_stagger');
     expect(ab).not.toContain('sniper_pierce');
     expect(ab).toContain('sniper_chain_shot');
-    for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 2 ? 1 : 0].id);
+    for (let k = 2; k <= 6; k++) expect(ab).toContain(abilityOptions('sniper', k as 2)[k === 3 ? 1 : 0].id);
+  });
+
+  it('병과 카드 (19 문서 2절): 일곱 병과의 두 갈래마다 한 장, 소령이 그 갈래를 끝까지 고르고 나온다', () => {
+    const cards = SANDBOX_SCENARIOS.filter((x) => x.group === 'classes');
+    expect(cards).toHaveLength(14);
+    for (const card of cards) {
+      const [, classId, line] = card.id.split('-');
+      const major = card.apply(defaultConfig()).ground.squad[0];
+      expect(major).toMatchObject({ classId, rank: 7 });
+      expect(major.picks.map((id) => findAbility(id)!.line), card.id).toEqual(Array(6).fill(Number(line)));
+      expect(soldierAbilities(major)).toHaveLength(7);
+    }
   });
 
   it('출격 대원: 장비·총기·단계가 그대로 들어가고 계급이 높을수록 능력치가 오른다', () => {
@@ -570,15 +583,15 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     expect(normalizeConfig({ ground: {} }).ground.survivorShift).toBe(false);
   });
 
-  it('쓸어버리기 카드: 분대 레벨과 전술 여섯, 조합 둘을 갖춘 채로 후반에서 시작하고, 이어서 레벨이 오른다', () => {
+  it('쓸어버리기 카드: 분대 레벨과 지원 화기·강화, 진화 넷을 갖춘 채로 후반에서 시작하고, 이어서 레벨이 오른다', () => {
     for (const id of ['shift-sweep', 'shift-sweep-fire']) {
       const s = createRunState(1, BALANCE, buildRunLaunch(findScenario(id)!.apply(defaultConfig()).ground));
       attachSandbox(s, { invincible: false, spawnPaused: false });
       applyScene(s, findScenario(id)!.apply(defaultConfig()).ground.scene);
       expect(s.shift!.level).toBe(18);
       expect(s.shift!.xpNext).toBeGreaterThan(s.shift!.xpUnit);
-      expect(s.shift!.combos.length).toBe(2);
-      expect(Object.values(s.shift!.tactics).filter((r) => r > 0).length).toBeLessThanOrEqual(TACTIC_SLOTS);
+      expect(s.shift!.combos.length).toBe(4);
+      for (const ids of [SUPPORT_IDS, BOOST_IDS]) expect(ids.filter((t) => s.shift!.tactics[t] > 0).length).toBeLessThanOrEqual(TACTIC_SLOTS);
       const kills = s.kills;
       for (let i = 0; i < 20 * 60 && s.phase !== 'ended'; i++) {
         if (s.phase === 'levelup') chooseTactic(s, 0);
@@ -590,6 +603,20 @@ describe('상황 카드와 도중 시작 (결정 75)', () => {
     }
     const g = normalizeConfig({ ground: { scene: { squadLevel: 999, tactics: ['pierce', '없는 전술', 3] } } }).ground;
     expect([g.scene.squadLevel, g.scene.tactics]).toEqual([40, ['pierce']]);
+  });
+
+  it('줍는 물건 카드: 물건 네 가지와 군용 물건, 보급 상자가 가까이에 있다. 뱀서 전환이 꺼져 있으면 아무것도 놓지 않는다', () => {
+    const c = findScenario('shift-supplies')!.apply(defaultConfig()).ground;
+    const start = (survivorShift: boolean) => {
+      const s = createRunState(1, BALANCE, buildRunLaunch({ ...c, survivorShift }));
+      attachSandbox(s, { invincible: false, spawnPaused: false });
+      applyScene(s, c.scene);
+      return s;
+    };
+    const { supply } = start(true).shift!;
+    expect(supply.items.map((i) => i.kind).sort()).toEqual([...SUPPLY_KINDS].sort());
+    expect([supply.props.length, supply.drops.length]).toEqual([2, 1]);
+    expect(start(false).shift).toBeUndefined();
   });
 
   it('뱀서 전환 강화 병사 카드: 기갑병·감응병·유전자 강화가 함께 싸우고 분대 레벨이 오른다', () => {

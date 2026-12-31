@@ -12,6 +12,7 @@ import { controlSpeedMul } from './crowdControl';
 import { inMist } from './gear';
 import { pathDirection, shove } from './walls';
 import { isHeavyHazard } from './healthCells';
+import { blastCivilians } from './civilians';
 
 /** 연결을 받으면 즉사 대신 피해만 입는 대형 개체 (갑주 돌격체·보스·구조물) */
 function isLarge(e: Enemy): boolean {
@@ -190,6 +191,7 @@ function updateHazards(state: RunState, dt: number): void {
       const d = distSq(s.x, s.y, h.x, h.y);
       if (d <= h.radius * h.radius && d >= h.inner * h.inner) damageSoldier(state, s, h.damage, false, isHeavyHazard(h), h.kind === 'pulse' ? 'pulse' : undefined);
     }
+    blastCivilians(state, h); // 따라오는 시민
     state.events.push({ type: 'hazardBlast', x: h.x, y: h.y, radius: h.radius, kind: h.kind });
   }
   state.hazards = state.hazards.filter((h) => h.delayLeft > 0);

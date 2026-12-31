@@ -69,8 +69,9 @@ export interface SandboxSoldierConfig {
  * - defend:<표본 기지> 기지 방어전 (결정 65, 테스트 모드 전용)
  * - crash 추락지 회수 (비행체 등급별 승무원)
  * - debris 잔해 회수 (공중 폭파한 비행체의 흩어진 조각)
+ * - grounded 불시착 강습 (온전하게 내려앉은 비행체, 19 문서 12절)
  */
-export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash' | 'debris';
+export type SandboxMissionId = `story:${string}` | `general:${'recover' | 'capture' | 'eliminate' | 'destroy' | 'defuse' | 'escort' | 'rescue' | 'raid'}` | `covert:${CovertMode}` | `defend:${SandboxDefendId}` | 'crash' | 'debris' | 'grounded';
 
 /** 적 계통 스킨. auto = 캠페인처럼 챕터 진행도(스토리 작전은 그 챕터)를 따른다 */
 export type SandboxSkin = 'auto' | CrowdFamily;
@@ -91,7 +92,11 @@ export const SANDBOX_BEACON_COUNTS: readonly number[] = [0, 2, 3];
 /** 실내전 시험 (결정 70): 평소 야외 맵(none) 또는 실내 맵 (content/interiors.ts) */
 export type SandboxInterior = 'none' | InteriorId;
 export const SANDBOX_INTERIORS: readonly SandboxInterior[] = ['none', ...(Object.keys(INTERIORS) as InteriorId[])];
-export const INTERIOR_NAMES: Record<SandboxInterior, string> = { none: '야외 (작전 맵 그대로)', ship: '내려앉은 비행체 내부' };
+export const INTERIOR_NAMES: Record<SandboxInterior, string> = {
+  none: '야외 (작전 맵 그대로)',
+  ship: '내려앉은 비행체 내부',
+  ...(Object.fromEntries((Object.keys(UFO_NAMES) as UfoClass[]).map((u) => [`landing:${u}`, `불시착한 ${UFO_NAMES[u]}`])) as Record<Exclude<InteriorId, 'ship'>, string>),
+};
 
 /**
  * 야외 전장 장소 (결정 75 보완): auto 면 예전처럼 시드로 고른다('시험장'). 장소는 바닥 그림과 낮은 엄폐물 자리를 정한다(terrain/places.ts).
@@ -250,7 +255,7 @@ export const GENERAL_MISSION_IDS: readonly SandboxMissionId[] = ['general:recove
 export const COVERT_MISSION_IDS: readonly SandboxMissionId[] = (Object.keys(COVERT_OPERATIONS) as CovertMode[]).map((m) => `covert:${m}` as const);
 
 export function missionIds(): SandboxMissionId[] {
-  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', 'debris', ...COVERT_MISSION_IDS, ...SANDBOX_DEFENDS.map((d) => `defend:${d}` as const)];
+  return [...storyMissionIds(), ...GENERAL_MISSION_IDS, 'crash', 'debris', 'grounded', ...COVERT_MISSION_IDS, ...SANDBOX_DEFENDS.map((d) => `defend:${d}` as const)];
 }
 
 /** 기지 방어전이면 고른 표본 기지, 아니면 null */

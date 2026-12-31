@@ -49,7 +49,7 @@ function objectiveSummary(s: RunState) {
     case 'escort':
       return { kind: o.kind, traveled: o.vehicle.traveled, distance: o.def.distance, hp: o.vehicle.hp, halt: o.vehicle.halt, arrived: o.arrived, failed: o.failed, vehicle: { x: o.vehicle.x, y: o.vehicle.y }, blocks: o.blocks.map((b) => ({ x: b.x, y: b.y, done: b.done })) };
     case 'raid':
-      return { kind: o.kind, cut: o.cut, opened: o.openedTick >= 0, consoles: o.consoles.map((c) => ({ x: c.x, y: c.y, done: c.done })), leader: o.leader ? { x: o.leader.x, y: o.leader.y, hp: o.leader.hp, alive: o.leader.alive } : null, leaderDown: o.leaderDown };
+      return { kind: o.kind, hatch: o.hatch ? { x: o.hatch.x, y: o.hatch.y, done: o.hatch.done } : null, cut: o.cut, opened: o.openedTick >= 0, consoles: o.consoles.map((c) => ({ x: c.x, y: c.y, done: c.done })), leader: o.leader ? { x: o.leader.x, y: o.leader.y, hp: o.leader.hp, alive: o.leader.alive } : null, leaderDown: o.leaderDown };
     case 'defuse':
       return { kind: o.kind, cut: o.cut, required: o.def.required, left: o.leftTicks, failed: o.failed, stopped: o.core.done, nodes: o.nodes.map((n) => ({ x: n.x, y: n.y, done: n.done })), core: { x: o.core.x, y: o.core.y } };
     case 'covert':
@@ -222,7 +222,7 @@ export function installDebugHooks(app: App): void {
           hooks.fastForwardAuto(1 / 60);
         }
       } else if (o.kind === 'raid') {
-        for (const n of o.consoles) {
+        for (const n of o.hatch ? [o.hatch, ...o.consoles] : o.consoles) {
           n.ticks = Math.max(n.ticks, n.need - 1);
           hooks.moveSquad(n.x, n.y);
           hooks.fastForwardAuto(1 / 60);

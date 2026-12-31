@@ -1,5 +1,5 @@
 // 진급: 경험치 → 계급(이등병~병장 + 장교 4계급). 첫 진급(일병)은 플레이어가 병과를 고를 때 이뤄진다(결정 37, chooseClass) + 병과 기본 능력,
-// 상병~대위는 능력 2택 1, 소령은 최종 능력, 진급마다 능력치(조준·체력·의지·기동력) 상승, 병장이 되면 별명.
+// 상병~대위는 능력 2택 1, 소령도 둘 중 하나, 진급마다 능력치(조준·체력·의지·기동력) 상승, 병장이 되면 별명.
 import {
   COMBAT_CLASSES,
   MAX_RANK,
@@ -15,7 +15,7 @@ import type { AbilityDef, CombatClassId } from '../content/classes';
 import { findTraining } from '../content/research';
 import type { ClassId, RankIndex, SoldierRecord } from '../squad/contract';
 import { CLASS_DEFAULT_GUN, CLASS_DEFAULT_TARGET } from '../squad/contract';
-import { findGun, gunAllowed, gunStockItem } from '../content/guns';
+import { gunAllowed, gunStockItem } from '../content/guns';
 import { addStock, loadoutGun } from './campaign';
 import { nextRng, pick, randInt } from './random';
 import type { CampaignState, MetaResult, PromotionNotice } from './types';
@@ -80,7 +80,7 @@ export function chooseAbility(campaign: CampaignState, soldierId: string, abilit
  */
 export function adoptClassGun(c: CampaignState, s: SoldierRecord, classId: ClassId): void {
   const gun = loadoutGun(s);
-  const keep = gunAllowed(gun, classId) && !(findGun(gun)?.standard && s.loadout.weaponTier === 'conventional');
+  const keep = gunAllowed(gun, classId) && !(gun === CLASS_DEFAULT_GUN.rookie && s.loadout.weaponTier === 'conventional');
   if (keep) {
     s.loadout.gun = gun;
     return;
@@ -161,7 +161,7 @@ function finishNotice(notice: PromotionNotice, s: SoldierRecord, from: { aim: nu
  * 경험치가 다음 계급 기준을 넘었으면 진급시킨다(최대 maxSteps 계급). 캠페인 c 와 대원 s 를 직접 바꾼다(복사본에만 호출).
  * - 신병은 여기서 진급하지 않는다: 일병 경험치에 닿으면 병과 선택 대기(classChoicePending)가 되고 chooseClass 로 진급한다 (결정 37)
  * - 진급마다: 병과 성장 범위만큼 조준·체력·의지·기동력 상승(조준·의지 상한)
- * - 고정 능력 계급(일병·소령): 능력 자동 획득
+ * - 고정 능력 계급(일병): 능력 자동 획득
  * - 병장: 병과 별명 부여
  */
 export function promoteIfReady(c: CampaignState, s: SoldierRecord, maxSteps = MAX_PROMOTIONS_PER_MISSION): PromotionNotice | null {
@@ -192,7 +192,7 @@ function promoteOneRank(c: CampaignState, s: SoldierRecord, notice: PromotionNot
     s.will = Math.min(STAT_CAP.will, s.will + randInt(rng, g.will[0], g.will[1]) + willBonus);
     s.mobility += randInt(rng, g.mobility[0], g.mobility[1]);
     s.rank = (s.rank + 1) as RankIndex;
-    // 고정 계급(일병·소령)의 능력은 모두 얻는다 (의무병 일병은 의무 장비 + 야전 지휘, 결정 45)
+    // 고정 계급(일병)의 능력은 저절로 얻는다. 소령도 둘 중 하나를 고른다 (19 문서 2.1)
     if (FIXED_ABILITY_RANKS.includes(s.rank) && !s.enhance?.mech) {
       for (const a of abilityOptions(s.classId, s.rank)) {
         if (s.abilities.includes(a.id)) continue;

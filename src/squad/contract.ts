@@ -7,8 +7,8 @@ import type { SquadSpecialtyId } from '../content/squadSpecialties';
 import type { SquadEmblemId } from '../content/squads';
 import type { InteriorLayout } from '../interior/layout';
 
-/** 병과. 신병은 첫 진급 때 네 병과 중 하나로 배정된다. */
-export type ClassId = 'rookie' | 'assault' | 'heavy' | 'sniper' | 'support';
+/** 병과. 신병은 첫 진급 때 일곱 병과 중 하나를 고른다 (결정 109). heavy = 기관총병(옛 중화기병), support = 의무병 */
+export type ClassId = 'rookie' | 'assault' | 'infantry' | 'rocketeer' | 'heavy' | 'sniper' | 'support' | 'engineer';
 
 /** 무기 단계: 재래식 → 레이저 → 펄스 */
 export type WeaponTier = 'conventional' | 'laser' | 'pulse';
@@ -22,15 +22,15 @@ export type GunFamily = 'rifle' | 'shotgun' | 'sniper' | 'mg';
  * 저격총 sniperRifle → sniperRifle, 기관총 mg → lmg (이전 저장의 기관총은 경기관총이 된다).
  */
 export type GunId =
-  | 'assaultRifle' // 돌격소총 — 신병·의무 (결정 43)
-  | 'battleRifle' // 전투소총 — 의무
-  | 'carbine' // 카빈 — 신병·의무
+  | 'assaultRifle' // 돌격소총 — 신병·보병 (19 문서 2절)
+  | 'battleRifle' // 전투소총 — 보병
+  | 'carbine' // 카빈 — 신병·로켓·의무·기술
   | 'pumpShotgun' // 펌프 산탄총 — 돌격
-  | 'autoShotgun' // 자동 산탄총 — 돌격
+  | 'autoShotgun' // 자동 산탄총 — 돌격·기술
   | 'sniperRifle' // 저격총 — 저격
   | 'dmr' // 지정사수 소총 — 저격
-  | 'lmg' // 경기관총 — 중화기 (이동형 대안, 연구 해금)
-  | 'hmg' // 중기관총 — 중화기 (기본, 결정 43)
+  | 'lmg' // 경기관총 — 기관총병 (이동형 대안, 연구 해금)
+  | 'hmg' // 중기관총 — 기관총병 (기본, 결정 43)
   | 'rotaryCannon'; // 회전식 기관포 — 기갑병 전용. guns.ts 목록에는 없다 (content/mech.ts)
 
 /**
@@ -44,18 +44,24 @@ export type TargetPriority = 'nearest' | 'dangerous' | 'ranged' | 'tough' | 'fin
 export const CLASS_DEFAULT_TARGET: Readonly<Record<ClassId, TargetPriority>> = {
   rookie: 'nearest',
   assault: 'nearest',
+  infantry: 'nearest',
+  rocketeer: 'tough',
   heavy: 'tough',
   sniper: 'dangerous',
   support: 'ranged',
+  engineer: 'nearest',
 };
 
 /** 병과 기본 총기. Loadout.gun 이 없으면(이전 데이터) 이 총을 든 것으로 본다 */
 export const CLASS_DEFAULT_GUN: Readonly<Record<ClassId, GunId>> = {
   rookie: 'assaultRifle',
   assault: 'pumpShotgun',
-  heavy: 'hmg', // 결정 43: 중화기병 대표 무기는 중기관총 (결정 35 때는 경기관총)
+  infantry: 'assaultRifle',
+  rocketeer: 'carbine',
+  heavy: 'hmg', // 결정 43: 기관총병 대표 무기는 중기관총 (결정 35 때는 경기관총)
   sniper: 'sniperRifle',
-  support: 'assaultRifle',
+  support: 'carbine', // 19 문서 2절: 드론을 다루는 짧은 총
+  engineer: 'carbine',
 };
 
 /** 기지 자원 */
@@ -226,12 +232,13 @@ export interface MissionOffer {
   // ─ 아래는 전략층 선택 필드 (04 8.3, 추가만 한다. 없으면 기존 일반·스토리 미션) ─
   /**
    * 미션 출처 (04 3.6). 'crash' = 공중전 격추로 생긴 추락지 회수, 'debris' = 공중에서 폭파한 비행체의 흩어진 잔해 회수
-   * (자기 작전 정의 src/content/debrisMission.ts 를 쓴다), 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
+   * (자기 작전 정의 src/content/debrisMission.ts 를 쓴다), 'grounded' = 격추했지만 거의 온전하게 불시착한 비행체 강습
+   * (src/content/landingMission.ts), 'abduction' = 납치(3곳 묶음), 'terror' = 테러,
    * 'council' = 협약 특수 임무, 'landed' = 요격하지 않은 비행체의 착륙지 강습,
    * 'supply' = 보급품 확보(시료 중심), 'salvage' = 합금 수집(합금 중심) — 자원 미션(결정 51), 시뮬레이션은 회수 목표,
    * 'rescue' = 구조 요청 — 신병 후보를 얻는 구조 작전 (결정 50)
    */
-  origin?: 'crash' | 'debris' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';
+  origin?: 'crash' | 'debris' | 'grounded' | 'abduction' | 'terror' | 'council' | 'landed' | 'supply' | 'salvage' | 'rescue';
   /** 공포 계산에 쓰는 협약 지역 ID (src/content/strategy.ts STRATEGY_REGIONS). region 은 현장 표시명이다 */
   regionId?: string;
   /** 납치 3곳 묶음 ID. 같은 묶음에서 하나를 고르면 나머지는 미대응으로 처리된다 */
@@ -506,6 +513,8 @@ export interface CrashSiteInfo {
   salvageFrac: number;
   /** 미사일로 끝내 공중에서 부서졌다: 추락지 대신 잔해 회수 미션이 생긴다. 없으면 추락 */
   breakup?: true;
+  /** 거의 온전하게 내려앉았다: 추락지 대신 불시착 강습(raid) 미션이 생긴다 (19 문서 12절) */
+  landing?: true;
 }
 
 /** 공중전 런 → 메타 결과 보고 */

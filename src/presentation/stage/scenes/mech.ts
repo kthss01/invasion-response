@@ -1,6 +1,6 @@
 // 기갑병의 장면 (mech.ts 의 모듈과 흔적, 타고난 막아서기 mech_guard, 기관포 mech_gun). 주황 불꽃과 강철색.
 // 슈트는 크고 묵직하다: 멈칫(준비 자세) → 내리침의 두 박자로 움직이고, 대원보다 앞(오른쪽)에 선다.
-// 흔적 넷은 늘 듣는 능력이라 "막아 낸 공격(육각 방패)"과 "그대로 받는 피해(큰 빨간 고리)"를 한 장면에서 견준다.
+// 흔적 일곱은 늘 듣는 능력이라 "막아 낸 공격(육각 방패)"과 "그대로 받는 피해(큰 빨간 고리)"를 한 장면에서 견준다.
 // 횟수와 각도(막아서기의 등, 유탄 수, 불길 자리, 불길과 기뢰 파편의 폭)는 MECH_BALANCE 에서 읽는다.
 import {
   INK,
@@ -55,6 +55,9 @@ const MIST = mechLook({ stage: 2, classId: 'support', modules: ['mech_charge_pun
 const MINES = mechLook({ stage: 3, classId: 'heavy', modules: ['mech_flamer', 'mech_grenade', 'mech_mines'] });
 const SHOCK = mechLook({ stage: 3, classId: 'assault', modules: ['mech_charge_punch', 'mech_repair_mist', 'mech_shock'] });
 const TRACE_ASSAULT = mechLook({ stage: 2, classId: 'assault', modules: ['mech_charge_punch'] });
+const TRACE_INFANTRY = mechLook({ stage: 2, classId: 'infantry' });
+const TRACE_ROCKETEER = mechLook({ stage: 2, classId: 'rocketeer', modules: ['mech_flamer'] });
+const TRACE_ENGINEER = mechLook({ stage: 2, classId: 'engineer', modules: ['mech_charge_punch'] });
 const TRACE_HEAVY = mechLook({ stage: 2, classId: 'heavy', modules: ['mech_flamer'] });
 const TRACE_SNIPER = mechLook({ stage: 2, classId: 'sniper' });
 const TRACE_SUPPORT = mechLook({ stage: 2, classId: 'support', modules: ['mech_charge_punch'] });
@@ -551,7 +554,7 @@ export const MECH_SCENES: readonly SceneArt[] = [
     },
   },
   {
-    // 등 뒤 지키기 (중화기병의 흔적): 기갑병 뒤쪽 그늘에 선 대원은 덜 다치고, 그늘 밖의 대원은 그대로 다친다
+    // 등 뒤 지키기 (기관총병의 흔적): 기갑병 뒤쪽 그늘에 선 대원은 덜 다치고, 그늘 밖의 대원은 그대로 다친다
     id: 'mech_trace_heavy',
     loop: 3.4,
     still: 0.93,
@@ -719,4 +722,150 @@ export const MECH_SCENES: readonly SceneArt[] = [
       hurt(s, b[0] + 4, b[1] - 11, ease(t, b[2], b[2] + 0.5), true);
     },
   },
+  {
+    // 이동 사격 (보병의 흔적): 서서 쏘면 탄이 퍼지고, 걸음을 떼면 한 줄로 모여 걸으면서 차례로 쓰러뜨린다
+    id: 'mech_trace_infantry',
+    loop: 3.8,
+    still: 2.5,
+    draw(s, t) {
+      const g = 66;
+      const [go, tight, end] = [1.3, 1.65, 3.3];
+      const x = lerp(22, 52, ease(t, go, end + 0.2));
+      const walking = within(t, go, end + 0.2);
+      const [mx, my] = mechSpot(x, g, 'muzzle');
+      const fade = seam(t, 3.8);
+      const pack = [[114, 50], [124, 66], [118, 80], [136, 56], [144, 74], [152, 62]] as const;
+      const per = (end - tight) / 5;
+      // 서 있을 때는 하나만 맞고, 걷기 시작하면 차례로 쓰러진다
+      const hitAt = (i: number): number => (i === 1 ? 0.9 : tight + (i > 1 ? i - 1 : 0) * per + 0.22);
+      const at = pack.map(([px, py], i) => [px, py - 8, hitAt(i)] as const);
+      for (const [i, [px, py]] of pack.entries()) {
+        s.globalAlpha = fade;
+        foe(s, px + 3 * hitAt(i), py, t, { i, speed: 3, hitAt: hitAt(i), push: [8, 0] });
+      }
+      s.globalAlpha = 1;
+      // 걸어온 발자국과 발밑 먼지
+      if (walking) {
+        s.globalAlpha = 0.55;
+        for (let px = 20; px < x - 10; px += 7) box(s, INK.white, px, g + (Math.round(px / 7) % 2 ? 2 : -1), 3, 1);
+        s.globalAlpha = 1;
+        for (let n = 0; n < 2; n++) puff(s, x - 10 - n * 6, g, 3, ((t * 2 + n * 0.5) % 1 + 1) % 1, '#6f7079');
+        speedLines(s, x - 8, g - 4, t, 1, INK.white, 2);
+      }
+      const firing = within(t, 0.2, go - 0.1) || within(t, tight, end);
+      s.mech(TRACE_INFANTRY, x, g, t, walking ? { ...mechWalk(t), firing: firing && firingAt(t, tight, end, 0.08) } : cannon(t, firing));
+      // 탄이 퍼지는 폭을 알리는 두 줄
+      const now = Math.min(4, Math.max(0, Math.floor((t - tight) / per)));
+      const order = [0, 2, 3, 4, 5];
+      const [aimX, aimY] = t < tight ? [130, 58] : [at[order[now]][0], at[order[now]][1]];
+      const half = lerp(24, 3, smooth(ease(t, go, tight)));
+      if (t > 0.15 && t < end + 0.1) {
+        s.globalAlpha = 0.85;
+        for (const side of [-1, 1]) {
+          const n = Math.round(aimX - mx);
+          for (let d = 4; d < n; d++) if (d % 4 < 2) box(s, t < go ? INK.steel : INK.white, mx + d, Math.round(lerp(my, aimY + side * half, d / n)), 1, 1);
+        }
+        s.globalAlpha = 1;
+      }
+      stream(s, mx + 2, my, 130, 58, t, { from: 0.2, to: go - 0.1, every: 0.08, thick: true, spread: 46, seed: 4 });
+      sparks(s, at[1][0], at[1][1], ease(t, 0.9, 1.15), INK.fireCore, 6, 7);
+      for (const [j, i] of order.entries()) {
+        stream(s, mx + 2, my, at[i][0], at[i][1], t, { from: tight + j * per, to: tight + (j + 1) * per, every: 0.06, thick: true, spread: 2, seed: j });
+        sparks(s, at[i][0], at[i][1], ease(t, at[i][2], at[i][2] + 0.25), INK.fireCore, 7, 8);
+      }
+    },
+  },
+  {
+    // 폭발 내성 (로켓병의 흔적): 멀리서 날아온 탄은 장갑이 받아 내고(주황 육각, 칸이 그대로), 맞붙어 치는 공격은 그대로 칸을 깎는다
+    id: 'mech_trace_rocketeer',
+    loop: 3.4,
+    still: 1.06,
+    draw(s, t) {
+      const [x, g] = [56, 68];
+      const fade = seam(t, 3.4);
+      /** 원거리 탄이 닿는 시각 (쏘는 것은 0.45초 전) */
+      const lands = [0.95, 1.5, 2.05];
+      const punch = 2.7;
+      const flight = 0.45;
+      const spit = [[146, 44], [150, 66], [144, 88]] as const;
+      s.globalAlpha = fade;
+      for (const [i, [px, py]] of spit.entries()) {
+        const fire = lands[i] - flight;
+        s.alien('spitter', px, py, within(t, fire - 0.3, fire) ? { act: 'wind', k: ease(t, fire - 0.3, fire) } : within(t, fire, fire + 0.2) ? { act: 'strike', k: 0 } : { act: 'move', k: 0 });
+      }
+      s.globalAlpha = 1;
+      const hitNow = lands.some((at) => within(t, at, at + 0.08));
+      inOrder([
+        [g, (): void => s.mech(TRACE_ROCKETEER, x, g, t, { flash: within(t, punch, punch + 0.1) })] as const,
+        [g + 6, (): void => {
+          s.globalAlpha = fade;
+          striker(s, x + 26, g + 6, t, { i: 0, hits: [punch] });
+          s.globalAlpha = 1;
+        }] as const,
+      ]);
+      // 날아오는 탄 셋: 닿는 순간 주황 육각이 받아 낸다
+      for (const [i, [px, py]] of spit.entries()) {
+        const k = ease(t, lands[i] - flight, lands[i]);
+        const [hx, hy] = [x + 14, g - 26 + i * 8];
+        if (k > 0 && k < 1) s.shot('plasma', lerp(px - 8, hx, k), lerp(py - 8, hy, k), Math.PI, t);
+        softHit(s, hx, hy, ease(t, lands[i], lands[i] + 0.5), INK.fire);
+        sparks(s, hx, hy, ease(t, lands[i], lands[i] + 0.35), INK.fireCore, 8, 10);
+      }
+      if (hitNow) polyRing(s, INK.fire, x + 2, g - 16, 21, 6, 0, 1);
+      // 맞붙은 주먹은 그대로 받는다
+      hurt(s, x + 14, g - 14, ease(t, punch, punch + 0.5), true);
+      cellsBar(s, x + 2, g, t < punch ? 5 : 4, 5, { lost: ease(t, punch, punch + 0.5) });
+    },
+  },
+  {
+    // 자가 정비 (기술병의 흔적): 쓰러진 슈트가 스스로를 고친다. 정비 눈금이 전의 빠르기(회색 눈금)보다 먼저 차서 일찍 일어선다
+    id: 'mech_trace_engineer',
+    loop: 3.8,
+    still: 1.5,
+    draw(s, t) {
+      const [x, g] = [58, 70];
+      const [down, up] = [0.3, 2.3];
+      const fade = seam(t, 3.8);
+      const fixing = within(t, down, up);
+      const k = ease(t, down, up);
+      // 곁을 지키는 대원과 다가오는 적
+      const pack = [[128, 50], [138, 70], [146, 58], [152, 82]] as const;
+      const hits = [1.0, 1.7, 2.75, 3.1];
+      for (const [i, [px, py]] of pack.entries()) {
+        s.globalAlpha = fade;
+        foe(s, px, py, t, { i, speed: 6, hitAt: hits[i], push: [7, 0] });
+      }
+      s.globalAlpha = 1;
+      s.soldier('infantry', 24, 52, t, { gun: 'assaultRifle', firing: firingAt(t, 0.7, 1.9, 0.25) });
+      const [ix, iy] = gunTip(24, 52);
+      stream(s, ix, iy, 126, 54, t, { from: 0.7, to: 1.9, every: 0.25, spread: 18 });
+      s.mech(TRACE_ENGINEER, x, g, t, t < down ? { pose: 'hurt', flash: t < 0.1 } : fixing ? { pose: 'down' } : t < up + 0.4 ? { pose: 'raise', i: t < up + 0.2 ? 0 : 1 } : cannon(t, within(t, 2.7, 3.3)));
+      if (within(t, 2.7, 3.3)) {
+        const [mx, my] = mechSpot(x, g, 'muzzle');
+        stream(s, mx + 2, my, 134, 66, t, { from: 2.7, to: 3.3, every: 0.08, thick: true, spread: 20, seed: 3 });
+      }
+      if (fixing) {
+        // 고치는 불티: 슈트 여기저기에서 호박색 용접 불빛이 튄다
+        for (let n = 0; n < 3; n++) {
+          const q = ((t * 3 + n * 0.37) % 1 + 1) % 1;
+          const [px, py] = [x - 10 + hash(Math.floor(t * 3 + n * 0.37) + n * 9) * 22, g - 6 - hash(Math.floor(t * 3 + n * 0.37) + n * 5) * 10];
+          if (q < 0.3) box(s, INK.white, px - 1, py - 1, 3, 3);
+          sparks(s, px, py, q, '#ffb547', 6, 7);
+        }
+        // 정비 눈금: 호박색이 지금의 빠르기, 그 아래 회색 눈금이 전의 빠르기
+        const [bx, by, w] = [x - 14, g - 34, 30];
+        box(s, INK.dark, bx - 1, by - 1, w + 2, 9);
+        box(s, '#3a2a14', bx, by, w, 4);
+        box(s, '#ffb547', bx, by, Math.round(w * k), 4);
+        box(s, '#2b2c36', bx, by + 5, w, 2);
+        box(s, '#7d8090', bx, by + 5, Math.round(w * k * 0.6), 2);
+        box(s, INK.white, bx + Math.round(w * k) - 1, by - 1, 2, 6);
+      }
+      // 일어서는 순간
+      shockRing(s, '#ffb547', x, g - 4, 26, ease(t, up, up + 0.5));
+      for (const dx of [-8, 0, 8]) pushArrow(s, x + dx, g - 30, 0, -1, ease(t, up, up + 0.6), INK.white);
+      if (t >= up) cellsBar(s, x + 2, g, 2, 5);
+    },
+  },
 ];
+

@@ -10,6 +10,7 @@ import { step } from '../../src/simulation/simulation';
 import { enemyTarget } from '../../src/simulation/enemies';
 import { createRunState, type Enemy, type RunState } from '../../src/simulation/state';
 import { levelBot, type BotStyleId } from './bot';
+import { SUPPLY } from '../../src/content/fieldSupply';
 import { SHIFT, TACTIC_MAX_RANK, type TacticId } from '../../src/content/survivorShift';
 import { chooseTactic } from '../../src/simulation/shift';
 import type { SurvivorShiftOptions } from '../../src/squad/contract';
@@ -113,6 +114,8 @@ function runJob(job: Job) {
   let firstHalf = -1;
   /** 분대 고유 스킬과 지휘 명령이 나간 시각(초) (18 문서) */
   const skillAt: number[] = [];
+  /** 보급(장전 없는 사격) 동안의 모든 처치 */
+  let supplyKills = 0;
   const orderAt: number[] = [];
   let handovers = 0;
   const downAt = s.squad.map(() => -1);
@@ -180,6 +183,7 @@ function runJob(job: Job) {
     b.near += near;
     b.view += view;
     b.kills += s.kills - kills;
+    if ((s.squadSkill?.supplyLeft ?? 0) > 0) supplyKills += s.kills - kills;
     b.dmg += s.stats.damageTaken - dmg;
     b.ticks++;
     peakNear = Math.max(peakNear, near);
@@ -215,8 +219,8 @@ function runJob(job: Job) {
     packs,
     civiliansLost,
     infectedAt,
-    ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]) } : {}),
-    ...(s.squadSkill ? { skillAt } : {}),
+    ...(s.shift ? { level: s.shift.level, picks: s.shift.picks.map((p) => [Math.round((p.tick * s.balance.run.fixedDt)), p.id]), combos: s.shift.combos, crates: s.shift.supply.opened, supplies: s.shift.supply.picked } : {}),
+    ...(s.squadSkill ? { skillAt, supportKills: s.squadSkill.kills, supplyKills } : {}),
     ...(s.command ? { orderAt, handovers } : {}),
     downs: s.squad.reduce((a, m) => a + m.downedCount, 0),
     ...(s.psi ? { psiUses: s.squad.filter((m) => m.psi).map((m) => m.psi!.uses) } : {}),
@@ -240,7 +244,7 @@ function runJob(job: Job) {
     /** 작전에서 실제로 가져온 자원 (성공 = 현장 전부, 철수 = 확보분) */
     materials: s.outcome ? buildMissionReport(s).materialsGained : {},
     // 일반 구조 작전 (결정 50): 수송기에 탄 시민 / 잃은 시민
-    ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length } : {}),
+    ...(s.objective.kind === 'rescue' && s.objective.def.evac ? { boarded: s.objective.boarded.length, civDead: s.objective.civilians.filter((c) => c.state === 'dead').length, civHurt: s.objective.civilians.filter((c) => c.state !== 'dead' && c.hp < c.maxHp).length } : {}),
     // 전장의 일반인 (결정 85): 빠져나간 사람 / 쓰러진 사람
     ...(s.bystanders ? { bystanders: [s.bystanders.escaped, s.bystanders.lost] } : {}),
     contrib: s.squad.map((m, i) => [m.mech ? `기갑(${m.classId})` : m.classId, m.damageDealt, m.kills, m.damageTaken, m.downedCount, downAt[i]]),
@@ -299,8 +303,9 @@ function watchWalls(s: RunState, w: WallWatch): void {
 export type RunResult = ReturnType<typeof runJob>;
 
 if (process.env.LEVEL_PATCH) {
-  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json>; shift?: Json };
+  const patch = JSON.parse(process.env.LEVEL_PATCH) as { balance?: Json; chapters?: Record<string, Json>; shift?: Json; supply?: Json };
   if (patch.shift) deepPatch(SHIFT as unknown as Json, patch.shift); // 뱀서 전환 수치 (content/survivorShift.ts)
+  if (patch.supply) deepPatch(SUPPLY as unknown as Json, patch.supply); // 맵에서 줍는 물건 (content/fieldSupply.ts)
   if (patch.balance) deepPatch(BALANCE as unknown as Json, patch.balance);
   for (const [n, p] of Object.entries(patch.chapters ?? {})) deepPatch((GENERAL_OPERATIONS[n as MissionKind] ?? CHAPTERS.find((c) => String(c.number) === n)) as unknown as Json, p);
 }

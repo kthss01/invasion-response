@@ -52,43 +52,43 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 export const GENES: readonly GeneDef[] = [
   {
-    id: 'mind_wall', slot: 'brain', name: '신경 방벽', short: '정신 교란에 버틴다', autopsy: 'autopsy:linker', cost: { gel: 10, sample: 25 }, days: 3,
+    id: 'mind_wall', slot: 'brain', name: '신경 방벽', short: '정신 교란에 버틴다', autopsy: 'autopsy:linker', cost: { gel: 10, sample: 25 }, days: 2,
     description: `의지 +${F.mindWall.will}, 정신 교란에 걸리는 시간 −${pct(1 - F.mindWall.mindMul)}`,
   },
   {
-    id: 'mind_recoil', slot: 'brain', name: '신경 반격', short: '교란을 건 적에게 되돌린다', autopsy: 'autopsy:controller', cost: { gel: 15, sample: 35 }, days: 3,
+    id: 'mind_recoil', slot: 'brain', name: '신경 반격', short: '교란을 건 적에게 되돌린다', autopsy: 'autopsy:controller', cost: { gel: 15, sample: 35 }, days: 2,
     description: `정신 교란을 당하면 건 적이 최대 HP의 ${pct(F.mindRecoil.hpFrac)}를 잃고 ${F.mindRecoil.stunSec}초 멈춘다. 자신의 교란 시간 −${pct(1 - F.mindRecoil.mindMul)}, 조준 +${F.mindRecoil.aim}`,
   },
   {
-    id: 'tracking_eye', slot: 'eyes', name: '추적 시야', short: '빗맞히면 다음 탄이 정확하다', autopsy: 'autopsy:glider', cost: { gel: 10, sample: 25 }, days: 2,
+    id: 'tracking_eye', slot: 'eyes', name: '추적 시야', short: '빗맞히면 다음 탄이 정확하다', autopsy: 'autopsy:glider', cost: { gel: 10, sample: 25 }, days: 1,
     description: `쏜 탄이 빗나가면 다음 사격의 퍼짐 −${pct(1 - F.trackingEye.spreadMul)}`,
   },
   {
-    id: 'far_eye', slot: 'eyes', name: '원시 망막', short: '먼 적에게 치명타', autopsy: 'autopsy:trooper', cost: { gel: 15, sample: 35 }, days: 2,
+    id: 'far_eye', slot: 'eyes', name: '원시 망막', short: '먼 적에게 치명타', autopsy: 'autopsy:trooper', cost: { gel: 15, sample: 35 }, days: 1,
     description: `사거리의 ${pct(F.farEye.minRangeFrac)}보다 먼 적을 ${F.farEye.every}번째 맞힐 때마다 피해 ×${F.farEye.damageMul}`,
   },
   {
-    id: 'second_heart', slot: 'heart', name: '예비 심장', short: '쓰러져도 스스로 일어난다', autopsy: 'autopsy:brute', cost: { gel: 20, sample: 40 }, days: 4,
+    id: 'second_heart', slot: 'heart', name: '예비 심장', short: '쓰러져도 스스로 일어난다', autopsy: 'autopsy:brute', cost: { gel: 20, sample: 40 }, days: 2,
     description: `쓰러지면 스스로 지혈하고 ${F.secondHeart.delaySec}초 뒤 HP ${pct(F.secondHeart.hpFrac)}로 일어난다 (작전당 ${F.secondHeart.uses}회). 분대가 모두 쓰러지면 소용없다`,
   },
   {
-    id: 'battle_rush', slot: 'heart', name: '투쟁 분비샘', short: '처치로 주변 대원을 북돋운다', autopsy: 'autopsy:invasion_leader', cost: { gel: 15, sample: 35 }, days: 4,
+    id: 'battle_rush', slot: 'heart', name: '투쟁 분비샘', short: '처치로 주변 대원을 북돋운다', autopsy: 'autopsy:invasion_leader', cost: { gel: 15, sample: 35 }, days: 2,
     description: `${F.battleRush.kills}명을 처치할 때마다 반경 ${F.battleRush.radius} 안 대원의 피해 +${pct(F.battleRush.damageMul - 1)} (${F.battleRush.sec}초)`,
   },
   {
-    id: 'sensing_skin', slot: 'skin', name: '감지 피부', short: '움직이면 탄을 흘린다', autopsy: 'autopsy:spitter', cost: { gel: 10, sample: 25 }, days: 2,
+    id: 'sensing_skin', slot: 'skin', name: '감지 피부', short: '움직이면 탄을 흘린다', autopsy: 'autopsy:spitter', cost: { gel: 10, sample: 25 }, days: 1,
     description: `움직이는 동안 받는 원거리 피해 −${pct(1 - F.sensingSkin.rangedMul)}`,
   },
   {
-    id: 'camo_skin', slot: 'skin', name: '보호색 피부', short: '멈추면 적이 덜 노린다', autopsy: 'autopsy:chaser', cost: { gel: 10, sample: 25 }, days: 2,
+    id: 'camo_skin', slot: 'skin', name: '보호색 피부', short: '멈추면 적이 덜 노린다', autopsy: 'autopsy:chaser', cost: { gel: 10, sample: 25 }, days: 1,
     description: `${F.camoSkin.stillSec}초 동안 멈춰 있으면 적이 다른 대원을 먼저 노린다`,
   },
   {
-    id: 'spring_legs', slot: 'legs', name: '도약 근육', short: '빠르고, 업어도 느려지지 않는다', autopsy: 'autopsy:runner', cost: { gel: 10, sample: 25 }, days: 3,
+    id: 'spring_legs', slot: 'legs', name: '도약 근육', short: '빠르고, 업어도 느려지지 않는다', autopsy: 'autopsy:runner', cost: { gel: 10, sample: 25 }, days: 2,
     description: `기동력 +${pct(F.springLegs.mobilityMul - 1)}, 쓰러진 동료를 업어도 분대가 느려지지 않는다`,
   },
   {
-    id: 'marrow_legs', slot: 'legs', name: '재생 골수', short: '천천히 낫고 빨리 복귀한다', autopsy: 'autopsy:infector', cost: { gel: 15, sample: 30 }, days: 3,
+    id: 'marrow_legs', slot: 'legs', name: '재생 골수', short: '천천히 낫고 빨리 복귀한다', autopsy: 'autopsy:infector', cost: { gel: 15, sample: 30 }, days: 2,
     description: `${F.marrowLegs.calmSec}초 동안 맞지 않으면 HP ${pct(F.marrowLegs.capFrac)}까지 초당 ${F.marrowLegs.hpPerSec} 회복. 부상 기간 절반(최소 1작전)`,
   },
 ];

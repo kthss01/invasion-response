@@ -8,6 +8,7 @@ import { escortGoal, type EscortObjectiveState } from '../simulation/escort';
 import { holdFrac, type HoldPoint } from '../simulation/holdPoint';
 import type { RaidObjectiveState } from '../simulation/raid';
 import { ticksPerSecond, type RunState } from '../simulation/state';
+import { visualSettings } from './visualSettings';
 import { drawBeam, drawIcon, drawMarkedBar, drawModel, drawShield, drawSmoke, quarterOf } from './missionArt/view';
 
 const GOAL = OBJECTIVE_COLORS.goal;
@@ -127,9 +128,35 @@ const CONSOLE = ['raidConsole0', 'raidConsole1', 'raidConsole2'] as const;
 
 /** 비행체 돌입: 제어반과 머무는 구역. 켜짐 → 끄는 중(심이 뽑혀 올라오고 화면이 하나씩 고꾸라진다) → 꺼짐 */
 function drawRaidUnder(ctx: CanvasRenderingContext2D, o: RaidObjectiveState, time: number, inView: (p: { x: number; y: number }) => boolean): void {
+  const hatch = o.hatch;
+  if (hatch && inView(hatch)) {
+    if (!hatch.done) drawHoldZone(ctx, hatch, o.def.hatch!.holdRadius, GOAL, time);
+    // 출입구 제어 패널: 땅에 박힌 작은 기둥과 비스듬한 화면. 잠겨 있으면 주황으로 깜빡이고, 열고 나면 차분한 빛으로 남는다
+    const r = (ax: number, ay: number, aw: number, ah: number, color: string): void => {
+      ctx.fillStyle = color;
+      ctx.fillRect(hatch.x + ax * 2, hatch.y + ay * 2, aw * 2, ah * 2);
+    };
+    const on = hatch.done || visualSettings().reduceMotion || Math.floor(time * 2) % 2 === 0;
+    const screen = hatch.done ? '#9fd6e6' : on ? '#ffb45a' : '#b8641e';
+    ctx.globalAlpha = 0.4;
+    r(-6, 5, 13, 3, '#000000');
+    ctx.globalAlpha = 1;
+    r(-3, -2, 6, 8, '#0b0c11');
+    r(-2, -2, 4, 7, '#3a3d4a');
+    r(-2, -2, 1, 7, '#5a5e70');
+    r(-7, -10, 14, 9, '#0b0c11');
+    r(-6, -9, 12, 7, '#4a4e5e');
+    r(-6, -9, 12, 1, '#8a90a6');
+    r(-5, -7, 7, 4, '#10141c');
+    r(-4, -6, 5, 2, screen);
+    r(3, -7, 2, 1, screen);
+    r(3, -5, 2, 1, '#8a90a6');
+    r(3, -3, 2, 1, hatch.done ? '#5a5e70' : screen);
+    if (!hatch.done) drawIcon(ctx, 'target', hatch.x, hatch.y - 38);
+  }
   for (const c of o.consoles) {
     if (!inView(c)) continue;
-    if (!c.done) drawHoldZone(ctx, c, o.def.holdRadius, GOAL, time);
+    if (!c.done && (!hatch || hatch.done)) drawHoldZone(ctx, c, o.def.holdRadius, GOAL, time);
     const cutting = c.ticks > 0;
     drawModel(ctx, c.done ? 'raidConsoleOff' : CONSOLE[cutting ? (holdFrac(c) < 0.5 ? 1 : 2) : 0], c.x, c.y, time, cutting ? 2 : 1, 1);
     if (!c.done) drawIcon(ctx, 'target', c.x, c.y - 66);

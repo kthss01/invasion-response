@@ -6,7 +6,7 @@ import type { FoundryView } from '../../meta/foundry';
 import { costChip, costChips, costTable, facilityHead, fold, groupHead, guideCard, meter, needList, picture, shortKeys, sourceList } from './facilityParts';
 import { canAfford, craftAtMax, foundryShortageText, gearAvailable, researchName, satelliteOrderBlocks, type BaseUiState, type BaseViewModel, type CouncilRequestRow, type CraftGroup, type CraftView, type EngTab, type SatelliteOrderView } from './model';
 import { renderMechBench } from './mechPanel';
-import { type BaseCallbacks, button, el } from './viewParts';
+import { type BaseCallbacks, button, el, rushFor } from './viewParts';
 
 const GROUP_NAMES: Record<CraftGroup, string> = { artifact: '스토리 제작품', weapon: '무기', armor: '방어구', item: '소형 장비' };
 const GROUP_ORDER: readonly CraftGroup[] = ['artifact', 'armor', 'item', 'weapon'];
@@ -71,7 +71,7 @@ export function renderEngineering(vm: BaseViewModel, ui: BaseUiState, cb: BaseCa
   else if (tab === 'supply') {
     const split = el('div', 'fac-split even');
     if (vm.councilRequests) split.append(renderCouncilRequests(vm.councilRequests, cb));
-    if (vm.satellites) split.append(renderSatellites(vm.satellites, cb));
+    if (vm.satellites) split.append(renderSatellites(vm, vm.satellites, cb));
     sec.append(split);
   } else sec.append(renderCraft(vm, ui, cb));
   return sec;
@@ -228,8 +228,8 @@ function renderCouncilRequests(list: readonly CouncilRequestRow[], cb: BaseCallb
 
 // ---------- 위성 ----------
 
-/** 위성 제작 주문 (04 3.4, 06 5.3): 기술자 5+, 한 기당 자금 100, 12일(수량과 무관). 막힌 이유를 버튼 옆에 적는다 */
-function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement {
+/** 위성 제작 주문 (04 3.4, 06 5.3): 기술자 5+, 한 기당 자금 100, 6일(수량과 무관). 막힌 이유를 버튼 옆에 적는다 */
+function renderSatellites(vm: BaseViewModel, s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement {
   const box = el('div', 'satellite-order');
   box.append(groupHead('위성 제작', '감시 위성'));
   const head = el('div', 'satellite-head');
@@ -257,6 +257,8 @@ function renderSatellites(s: SatelliteOrderView, cb: BaseCallbacks): HTMLElement
     for (const o of s.orders) {
       const r = el('div', 'satellite-order-row');
       r.append(el('span', 'chip shield', `제작 중 ${o.quantity}기`), el('span', 'fac-dim', `${o.daysLeft}일 남음 / ${o.days}일`), meter(1 - o.daysLeft / Math.max(1, o.days)));
+      const rush = rushFor(vm, cb, `satellite:${o.id}`);
+      if (rush) r.append(rush);
       list.append(r);
     }
     box.append(list);
@@ -280,7 +282,7 @@ function renderFoundry(vm: BaseViewModel, list: readonly FoundryView[], ui: Base
   if (vm.engineers !== undefined) head.append(el('span', 'chip', `기술자 ${vm.engineers}명`));
   head.append(el('span', 'fac-dim', '여러 과제를 함께 돌릴 수 있다. 끝난 개량은 공방이 있는 동안만 효과가 있다.'));
   box.append(head);
-  const rows = (s: FoundryView['status'][]): HTMLElement[] => list.filter((f) => s.includes(f.status)).map((f) => foundryRow(f, cb));
+  const rows = (s: FoundryView['status'][]): HTMLElement[] => list.filter((f) => s.includes(f.status)).map((f) => foundryRow(vm, f, cb));
   const section = (title: string, items: HTMLElement[]): void => {
     if (items.length > 0) box.append(groupHead(title, `${items.length}건`), ...items);
   };
@@ -294,7 +296,7 @@ function renderFoundry(vm: BaseViewModel, list: readonly FoundryView[], ui: Base
   return box;
 }
 
-function foundryRow(f: FoundryView, cb: BaseCallbacks): HTMLElement {
+function foundryRow(vm: BaseViewModel, f: FoundryView, cb: BaseCallbacks): HTMLElement {
   const row = el('div', `foundry-row state-${f.status}${f.status === 'done' && !f.effectOn ? ' off' : ''}`);
   row.dataset.foundry = f.def.id;
   const info = el('div', 'foundry-info');
@@ -310,6 +312,8 @@ function foundryRow(f: FoundryView, cb: BaseCallbacks): HTMLElement {
   const side = el('div', 'foundry-side');
   if (f.status === 'active') {
     side.append(el('span', 'fac-dim', `${f.daysLeft ?? f.days}일 남음 / ${f.days}일`), meter(1 - (f.daysLeft ?? f.days) / Math.max(1, f.days)));
+    const rush = rushFor(vm, cb, `foundry:${f.def.id}`);
+    if (rush) side.append(rush);
     if (cb.onFoundryCancel) side.append(button('취소 (50% 환불)', () => cb.onFoundryCancel?.(f.def.id), 'ui-btn ghost foundry-cancel'));
   } else if (f.status === 'available' || f.status === 'blocked') {
     const cost = el('div', 'foundry-cost');

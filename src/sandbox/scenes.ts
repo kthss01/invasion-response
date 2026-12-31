@@ -2,6 +2,7 @@
 // 이미 나와 있는 적, 보스 남은 HP, 수송기 호출)에서 시작한다.
 // 런을 만든 직후 첫 틱 전에 한 번 적용한다. 테스트 모드 런(state.sandbox)에서만 동작하고 그 밖에서는 아무것도 하지 않는다.
 // 배치는 난수 없이 각도를 나누고, 적 생성은 기존 생성 함수를 부른다. 같은 설정·같은 시드 → 같은 상황.
+import { SUPPLY_KINDS } from '../content/fieldSupply';
 import { TACTIC_IDS, TACTIC_MAX_RANK, TACTIC_SLOTS, type TacticId } from '../content/survivorShift';
 import { packStartTime, giveCrowdRoles, onCrowdSpawned } from '../simulation/crowdRoles';
 import { spawnChapterBoss, spawnLinkerPair } from '../simulation/chapterThreats';
@@ -9,6 +10,7 @@ import { countNormalAlive, createSpawn, makeElite } from '../simulation/enemies'
 import { exposeSoldier } from '../simulation/healthCells';
 import { damageSoldier } from '../simulation/squad';
 import { queueCommand } from '../simulation/commands';
+import { callAirdrop, placeSupply, supplySpot } from '../simulation/fieldSupply';
 import { startShiftAt } from '../simulation/shift';
 import { ticksPerSecond, type RunState } from '../simulation/state';
 import { clearSpot, pickSpawn } from '../simulation/walls';
@@ -52,6 +54,8 @@ export interface SandboxScene {
   ammo: number;
   /** 쓰러진 채 시작하는 대원 수 (분대장은 빼고 뒤에서부터) */
   downed: number;
+  /** 구조 작전: 이미 따라오고 있는 시민 수 */
+  escorting: number;
   /** 미리 나와 있는 적 묶음 */
   enemies: SceneEnemy[];
   /** 보스를 꺼내 두고 남은 HP (%). 0 이면 보스 없음 */
@@ -61,6 +65,8 @@ export interface SandboxScene {
   /** 뱀서 전환: 이 분대 레벨과 전술(하나 적을 때마다 한 단계)을 갖춘 채로 시작 (결정 100). 1 이면 처음부터 */
   squadLevel: number;
   tactics: TacticId[];
+  /** 뱀서 전환: 맵에서 줍는 물건 네 가지와 군용 물건, 보급 상자를 가까이에 놓고 시작 (19 문서 5.2절) */
+  supplies: boolean;
   /** 적을 모두 처치하면 끝 (생성 표를 멈추고, 미리 놓은 적만 상대한다) */
   clearToWin: boolean;
 }
@@ -70,12 +76,12 @@ export const SCENE_GROUPS_MAX = 6;
 export const SCENE_COUNT_MAX = 60;
 
 export function defaultScene(): SandboxScene {
-  return { startSec: 0, hp: 100, ammo: 100, downed: 0, enemies: [], bossHp: 0, extraction: false, squadLevel: 1, tactics: [], clearToWin: false };
+  return { startSec: 0, hp: 100, ammo: 100, downed: 0, escorting: 0, enemies: [], bossHp: 0, extraction: false, squadLevel: 1, tactics: [], supplies: false, clearToWin: false };
 }
 
 /** 아무것도 바꾸지 않는 설정인가 (기본값이면 런을 처음부터 그대로 시작한다) */
 export function isNeutralScene(s: SandboxScene): boolean {
-  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && s.squadLevel === 1 && s.tactics.length === 0 && !s.clearToWin;
+  return s.startSec === 0 && s.hp === 100 && s.ammo === 100 && s.downed === 0 && s.escorting === 0 && s.enemies.length === 0 && s.bossHp === 0 && !s.extraction && s.squadLevel === 1 && s.tactics.length === 0 && !s.supplies && !s.clearToWin;
 }
 
 function isObj(x: unknown): x is Record<string, unknown> {
@@ -106,11 +112,13 @@ export function normalizeScene(x: unknown): SandboxScene {
     hp: intIn(o.hp, 5, 100, d.hp),
     ammo: intIn(o.ammo, 0, 100, d.ammo),
     downed: intIn(o.downed, 0, 3, d.downed),
+    escorting: intIn(o.escorting, 0, 5, d.escorting),
     enemies,
     bossHp: bossHp > 0 ? Math.max(5, bossHp) : 0,
     extraction: o.extraction === true,
     squadLevel: intIn(o.squadLevel, 1, 40, d.squadLevel),
-    tactics: (Array.isArray(o.tactics) ? o.tactics : []).filter((t): t is TacticId => TACTIC_IDS.includes(t as TacticId)).slice(0, TACTIC_SLOTS * TACTIC_MAX_RANK),
+    tactics: (Array.isArray(o.tactics) ? o.tactics : []).filter((t): t is TacticId => TACTIC_IDS.includes(t as TacticId)).slice(0, TACTIC_SLOTS * TACTIC_MAX_RANK * 2), // 지원 화기 6칸 + 강화 6칸
+    supplies: o.supplies === true,
     clearToWin: o.clearToWin === true,
   };
 }
@@ -183,6 +191,21 @@ export function sceneEnemiesLeft(state: RunState): number {
   return n;
 }
 
+/** 물건 네 가지는 걸어갈 만한 거리에, 군용 물건과 보급 상자는 그보다 조금 멀리 놓는다. 뱀서 전환이 아니면 아무것도 하지 않는다 */
+function laySupplies(state: RunState): void {
+  const run = state.shift?.supply;
+  if (!run) return;
+  for (const kind of SUPPLY_KINDS) {
+    const at = supplySpot(state, 150, 260);
+    if (at) placeSupply(state, kind, at.x, at.y);
+  }
+  for (const look of [0, 1] as const) {
+    const at = supplySpot(state, 260, 340);
+    if (at) run.props.push({ id: run.nextId++, ...at, look, tick: state.tick });
+  }
+  callAirdrop(state, 220, 320);
+}
+
 /** 적용 결과 (검사·화면 안내용) */
 export interface SceneApplied {
   enemies: number;
@@ -202,6 +225,7 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
     state.time = state.tick / ticksPerSecond(state.balance);
   }
   startShiftAt(state, scene.squadLevel, scene.tactics); // 뱀서 전환을 켠 런만
+  if (scene.supplies) laySupplies(state);
   // 분대: HP·탄약
   for (const s of state.squad) {
     if (s.state !== 'active') continue;
@@ -212,6 +236,15 @@ export function applyScene(state: RunState, scene: SandboxScene): SceneApplied {
   const inv = state.sandbox.invincible;
   const taken = { run: state.stats.damageTaken, each: state.squad.map((s) => s.damageTaken) };
   state.sandbox.invincible = false;
+  // 구조 작전: 앞의 몇 명은 이미 찾아서 데려오는 중이다
+  if (state.objective.kind === 'rescue') {
+    state.objective.civilians.slice(0, scene.escorting).forEach((c, i) => {
+      c.state = 'following';
+      c.slot = i + 1;
+      c.x = state.player.x - 42 - i * 20;
+      c.y = state.player.y;
+    });
+  }
   const want = Math.min(scene.downed, Math.max(0, state.squad.length - 1));
   for (let k = 0; k < want; k++) {
     const s = state.squad[state.squad.length - 1 - k];

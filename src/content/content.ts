@@ -4,7 +4,9 @@
 // 내부 ID(EnemyKind/WeaponId/UpgradeId)는 바꾸지 않는다.
 import type { ClassId, MaterialId, MissionKind, RankIndex, WeaponTier } from '../squad/contract';
 import { BALANCE, type EnemyKind, type UpgradeId, type WeaponId } from './balance';
+import { CRASH_GOAL } from './crashMission';
 import { DEBRIS_GOAL } from './debrisMission';
+import { LANDING_GOAL } from './landingMission';
 import { findEnemyResearch } from './research';
 import type { AlienKind, AlienSkin, CrowdKind, LootKind } from './visuals';
 
@@ -126,18 +128,24 @@ export const COLORS = {
 export const CLASS_NAMES: Record<ClassId, string> = {
   rookie: '신병',
   assault: '돌격병',
-  heavy: '중화기병',
+  infantry: '보병',
+  rocketeer: '로켓병',
+  heavy: '기관총병', // 19 문서 2절: 로켓을 로켓병에게 넘겨 중화기병 → 기관총병 (ID heavy 유지)
   sniper: '저격병',
   support: '의무병', // 결정 43: 지원병 → 의무병 (ID support 유지)
+  engineer: '기술병',
 };
 
 /** 병과 짧은 표식 (배지·슬롯용 두 글자) */
 export const CLASS_SHORT: Record<ClassId, string> = {
   rookie: '신병',
   assault: '돌격',
-  heavy: '중화',
+  infantry: '보병',
+  rocketeer: '로켓',
+  heavy: '기관총',
   sniper: '저격',
   support: '의무',
+  engineer: '기술',
 };
 
 /** 계급 표시명: 사병 4계급 + 장교 4계급 (사용자 결정 2026-12-18) */
@@ -162,9 +170,12 @@ export const WEAPON_TIER_NAMES: Record<WeaponTier, string> = {
 export const CLASS_WEAPON_NAMES: Record<ClassId, string> = {
   rookie: '돌격소총',
   assault: '산탄총',
+  infantry: '돌격소총',
+  rocketeer: '카빈',
   heavy: '기관총',
   sniper: '저격총',
-  support: '돌격소총',
+  support: '카빈',
+  engineer: '카빈',
 };
 
 export function weaponName(classId: ClassId, tier: WeaponTier): string {
@@ -244,7 +255,10 @@ export const MISSION_KIND_GOALS: Record<MissionKind, string> = {
   defuse: '전원 장치 5곳 중 3곳을 끄고 본체를 멈춘 뒤 탈출',
 };
 
-/** 작전의 목표 한 줄. 잔해 지대(origin 'debris')는 조각을 다 모으지 않아도 된다 */
-export const missionGoal = (m: { kind: MissionKind; origin?: string }): string => (m.origin === 'debris' ? DEBRIS_GOAL : MISSION_KIND_GOALS[m.kind]);
+/** 떨어진 비행체의 전장은 자기 목표 문구를 쓴다 (19 문서 12절). 잔해 지대는 조각을 다 모으지 않아도 된다 */
+const SITE_GOALS: Partial<Record<string, string>> = { debris: DEBRIS_GOAL, crash: CRASH_GOAL, grounded: LANDING_GOAL };
+
+/** 작전의 목표 한 줄 */
+export const missionGoal = (m: { kind: MissionKind; origin?: string }): string => ((m.origin && SITE_GOALS[m.origin]) || MISSION_KIND_GOALS[m.kind]);
 
 export const DIFFICULTY_NAMES: Record<1 | 2 | 3, string> = { 1: '보통', 2: '어려움', 3: '매우 어려움' };

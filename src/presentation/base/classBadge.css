@@ -1,4 +1,30 @@
-/* 강화 병사의 병과표 (viewParts.ts classBadge). 보통 병과표의 바탕 규칙은 base.css 의 .class-badge 다 */
+/* 병과표의 도안과 강화 병사의 병과표 (viewParts.ts classBadge). 보통 병과표의 바탕 규칙은 base.css 의 .class-badge 다 */
+
+/* 병과 도안 (classGlyph.ts, 9×7 을 두 배로). 글자 앞에 붙는다 */
+.class-badge .class-glyph {
+  flex: none;
+  width: 18px;
+  height: 14px;
+  image-rendering: pixelated;
+}
+
+.class-badge:not(.is-psi):not(.cls-mech) {
+  padding-left: 3px;
+  white-space: nowrap;
+}
+
+/* 병과 고르기의 확인 칸과 카드는 자리가 넉넉하다: 도안을 세 배로. 좁은 화면의 카드는 '부족' 표시가 아랫줄로 밀려 두 배로 둔다 */
+.class-confirm-head .class-badge .class-glyph {
+  width: 27px;
+  height: 21px;
+}
+
+@media (min-width: 1101px) {
+  .class-card-head .class-badge .class-glyph {
+    width: 27px;
+    height: 21px;
+  }
+}
 
 /* 기갑병: 강철색 테, 슈트 도안, 주황 등. 출신 병과는 끝의 작은 글 */
 .class-badge.cls-mech {
@@ -55,6 +81,12 @@
 .class-badge .psi-in b {
   color: #cfc4ff;
   font-weight: 800;
+}
+
+.class-badge .psi-from {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .class-badge .psi-pips {

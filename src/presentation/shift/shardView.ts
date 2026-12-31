@@ -89,12 +89,20 @@ export function drawIdleShards(ctx: CanvasRenderingContext2D, state: RunState, s
   }
 }
 
-/** 끌려오는 조각 (적 위): 뒤로 빛줄기를 끌며 빠르게 돈다. 줄기는 모아서 한 번에 긋는다 */
+/** 회수 신호기에 끌려오는 조각의 꼬리가 다 길어지는 데 걸리는 시간(초)과 그때의 길이 */
+const RUSH_SEC = 0.5;
+const RUSH_TAIL = 120;
+
+/**
+ * 끌려오는 조각 (적 위): 뒤로 빛줄기를 끌며 빠르게 돈다. 줄기는 모아서 한 번에 긋는다.
+ * 회수 신호기(rush)에 끌려오는 조각은 빨라질수록 꼬리가 길어지고, 흰 속줄이 한 겹 더 붙는다.
+ */
 export function drawPulledShards(ctx: CanvasRenderingContext2D, state: RunState, shards: readonly ShiftShard[], at: number, inView: InView): void {
   let any = false;
+  let rushing = false;
   ctx.beginPath();
   for (const s of shards) {
-    if (!s.alive || !s.pulled || !inView(s.x, s.y, 40)) continue;
+    if (!s.alive || !s.pulled || !inView(s.x, s.y, s.rush === undefined ? 40 : RUSH_TAIL + 40)) continue;
     let dx = 0;
     let dy = 0;
     let near = Infinity;
@@ -108,14 +116,16 @@ export function drawPulledShards(ctx: CanvasRenderingContext2D, state: RunState,
     }
     if (near === Infinity) continue;
     any = true;
-    const len = 26 + shardSize(s.value) * 8;
+    const rush = s.rush === undefined ? 0 : Math.min(1, s.rush / RUSH_SEC);
+    if (rush > 0) rushing = true;
+    const len = 26 + shardSize(s.value) * 8 + rush * RUSH_TAIL;
     ctx.moveTo(s.x, s.y);
     ctx.lineTo(s.x - (dx / (near || 1)) * len, s.y - (dy / (near || 1)) * len);
   }
   if (!any) return;
   ctx.lineCap = 'butt';
   ctx.strokeStyle = `rgba(${SHIFT_BLUE.rgb}, 0.4)`;
-  ctx.lineWidth = 6;
+  ctx.lineWidth = rushing ? 8 : 6;
   ctx.stroke();
   ctx.strokeStyle = 'rgba(214, 235, 255, 0.85)';
   ctx.lineWidth = 2;

@@ -144,8 +144,8 @@ describe('능력 비교 측정 (tools/level)', () => {
     slots.forEach((a, i) => slots.slice(i + 1).forEach((b) => expect(a.filter((x, k) => x === b[k]).length / 360).toBeLessThan(0.45)));
   });
 
-  it('1·7계급 고정 능력은 섞어도 그대로다', () => {
-    const fixed = ABILITIES.filter((a) => a.rank === 1 || a.rank === 7);
+  it('1계급 고정 능력은 섞어도 그대로다', () => {
+    const fixed = ABILITIES.filter((a) => a.rank === 1);
     for (const seed of [1, 2, 3]) for (const m of stageLaunch(findStage('G'), 1, seed, { mixAbilities: true }).squad) {
       expect(m.abilities).toEqual(expect.arrayContaining(fixed.filter((a) => a.classId === m.classId).map((a) => a.id)));
       expect(new Set(m.abilities).size).toBe(m.abilities.length);
@@ -158,9 +158,9 @@ describe('능력 비교 측정 (tools/level)', () => {
       const [a, b] = [at(0), at(1)];
       a.forEach((m, i) => {
         const isAssault = m.classId === 'assault';
-        expect(m.abilities.includes('assault_breach_fire')).toBe(isAssault);
-        expect(b[i].abilities.includes('assault_quick_recover')).toBe(isAssault);
-        const rest = (x: typeof m) => x.abilities.filter((id) => id !== 'assault_breach_fire' && id !== 'assault_quick_recover');
+        expect(m.abilities.includes('assault_slug')).toBe(isAssault);
+        expect(b[i].abilities.includes('assault_counter')).toBe(isAssault);
+        const rest = (x: typeof m) => x.abilities.filter((id) => id !== 'assault_slug' && id !== 'assault_counter');
         expect(rest(m)).toEqual(rest(b[i]));
       });
     }

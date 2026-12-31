@@ -326,7 +326,7 @@ export function purchaseTraining(campaign: CampaignState, trainingId: string): M
 
 // ─── 능력 재훈련 (결정 54, 07 11절 4) ───────────────────────
 
-/** 재훈련으로 비울 능력: 2~6계급에서 고른 능력 (고정 계급 1·7 능력은 남는다) */
+/** 재훈련으로 비울 능력: 2~7계급에서 고른 능력 (1계급 능력은 남는다) */
 export function retrainableAbilities(s: SoldierRecord): string[] {
   return s.abilities.filter((id) => {
     const a = findAbility(id);
@@ -359,7 +359,7 @@ export function retrainInfo(c: CampaignState, soldierId: string): RetrainInfo | 
 }
 
 /**
- * 능력 재훈련: 2~6계급 선택을 모두 비운다. 비운 계급은 진급 대기와 같아져 가장 낮은 계급부터 다시 고른다(chooseAbility).
+ * 능력 재훈련: 2~7계급 선택을 모두 비운다. 비운 계급은 진급 대기와 같아져 가장 낮은 계급부터 다시 고른다(chooseAbility).
  * 계급·경험치·병과·고정 능력은 그대로다. 비용은 비우는 선택 수만큼 든다
  */
 export function retrainAbilities(campaign: CampaignState, soldierId: string): MetaResult<{ cleared: string[] }> {

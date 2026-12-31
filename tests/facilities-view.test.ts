@@ -1,6 +1,6 @@
 // 기지 단면도 화면의 순수 함수: 칸 표시 상태, 캔버스 칸 좌표·클릭 판정, 부족 사유 문구.
 import { describe, expect, it } from 'vitest';
-import { SHAFT_COL } from '../src/content/facilities';
+import { EXCAVATION, SHAFT_COL, facilityDef } from '../src/content/facilities';
 import { advanceDays, build, cloneLayout, excavate, newBaseLayout, type BaseLayout, type BaseResult, type BuildContext } from '../src/meta/facilities';
 import { CANVAS_H, CANVAS_W, HUB_H, HUB_TOP, SURFACE_H, SURFACE_TOP, cellRect, hitCell } from '../src/presentation/basebuild/draw';
 import { canDigCell, cellStatus, dayLabel, shortageText } from '../src/presentation/basebuild/model';
@@ -23,10 +23,10 @@ describe('칸 표시 상태', () => {
     expect(cellStatus(l, 1, 6).phase).toBe('rock');
     expect(cellStatus(l, 1, 4)).toMatchObject({ phase: 'digging', facility: 'lab', progress: 0 });
     expect(cellStatus(l, 1, 5).phase).toBe('digWait');
-    l = advanceDays(l, 5).layout;
+    l = advanceDays(l, EXCAVATION.days).layout;
     expect(cellStatus(l, 1, 4)).toMatchObject({ phase: 'building', facility: 'lab' });
     expect(cellStatus(l, 1, 5).phase).toBe('digging');
-    l = advanceDays(l, 5).layout;
+    l = advanceDays(l, facilityDef('lab').days / 2).layout;
     expect(cellStatus(l, 1, 4).progress).toBeCloseTo(0.5);
     expect(cellStatus(l, 1, 5).phase).toBe('empty');
     expect(cellStatus(l, 1, SHAFT_COL)).toMatchObject({ phase: 'built', facility: 'lift', shaft: true });
@@ -86,7 +86,7 @@ describe('단면도 연출 판정 (결정 57)', () => {
     let next = ok(excavate(l, CTX, 1, 5));
     next = ok(excavate(next, CTX, 1, 6));
     expect(diffLayouts(l, next, 0).map((f) => f.kind)).toEqual(['order', 'order']);
-    const dug = advanceDays(next, 5).layout;
+    const dug = advanceDays(next, EXCAVATION.days).layout;
     expect(diffLayouts(next, dug, 0).map((f) => `${f.kind}@${f.floor}-${f.col}`)).toEqual(['dug@1-4', 'digStart@1-5']);
     const building = ok(build(dug, CTX, 1, 4, 'officer-school'));
     expect(diffLayouts(dug, building, 0).map((f) => f.kind)).toEqual(['buildStart']);

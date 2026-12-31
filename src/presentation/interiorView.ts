@@ -4,6 +4,9 @@ import { CELL } from '../interior/layout';
 import { PathField } from '../interior/field';
 import type { RunState } from '../simulation/state';
 import type { WallsState } from '../simulation/walls';
+import type { UfoClass } from '../squad/contract';
+import { lampOf, mix } from '../terrain/interiorArt';
+import { UFO_PAINT } from '../terrain/ufoPaint';
 import { drawDoorPlate } from './missionArt/view';
 import { DOOR_STEPS } from './missionArt/wallParts';
 import { visualSettings } from './visualSettings';
@@ -28,11 +31,106 @@ function openStep(walls: WallsState, i: number, time: number): number {
   return DOOR_STEPS;
 }
 
+const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
+const HATCH_LOCK = ['#b8641e', '#ffb45a'] as const;
+
+/**
+ * 불시착한 비행체의 출입구 (19 문서 12절): 선체 옆구리의 두꺼운 장갑문. 위아래 문틀이 선체 위로 튀어나와 멀리서도 보이고,
+ * 잠겨 있으면 문틀 등과 가운데 자물쇠가 주황으로 깜빡인다. 열리면 두 짝이 위아래 선체 속으로 물러나고 문턱의 유도선이 드러난다.
+ * (x, y) = 문 자리의 왼쪽 위, w·h = 아트 픽셀. 세로로 긴 문만 그린다. 안쪽 격문(grand = false)은 같은 문짝에 문틀만 얇아
+ * 선체 색을 따르면서도 바깥 출입구보다 수수하다
+ */
+function drawHatch(ctx: CanvasRenderingContext2D, cls: UfoClass | undefined, x: number, y: number, w: number, h: number, step: number, blink: number, grand: boolean): void {
+  const P = PIXEL.wuPerPx;
+  const paint = UFO_PAINT[cls ?? 'scoutSmall'];
+  const lamp = css(lampOf(cls));
+  const body = css(mix(paint.dark, 0x30343f, 0.55));
+  const light = css(mix(paint.light, 0xffffff, 0.25));
+  const dark = css(paint.dark);
+  const ink = '#0b0c11';
+  const trim = css(mix(paint.trim, paint.hull, 0.35));
+  const r = (ax: number, ay: number, aw: number, ah: number, color: string): void => {
+    if (aw <= 0 || ah <= 0) return;
+    ctx.fillStyle = color;
+    ctx.fillRect(x + ax * P, y + ay * P, aw * P, ah * P);
+  };
+  const mid = h / 2;
+  const closed = step <= 1;
+  const slide = closed ? 0 : Math.round(((step - 1) / (DOOR_STEPS - 1)) * (mid - 8));
+  const signal = closed ? HATCH_LOCK[blink] : lamp;
+
+  // 문턱: 열린 자리의 어두운 바닥과 안쪽으로 이끄는 줄
+  if (slide > 0) {
+    r(2, mid - slide, w - 4, slide * 2, css(mix(paint.dark, 0x16181e, 0.6)));
+    r(5, mid - slide, 1, slide * 2, lamp);
+    r(w - 6, mid - slide, 1, slide * 2, lamp);
+    for (let k = -slide + 6; k < slide - 6; k += 12) for (let i = 0; i < 4; i++) {
+      // 안쪽(오른쪽)을 가리키는 꺾쇠
+      r(w / 2 - 4 + i * 2, mid + k + i, 2, 1, trim);
+      r(w / 2 - 4 + i * 2, mid + k + 7 - i, 2, 1, trim);
+    }
+  }
+  // 두 짝: 무늬가 문짝과 함께 물러난다
+  for (const side of [-1, 1]) {
+    const len = mid - 4 - slide;
+    if (len <= 0) continue;
+    const y0 = side < 0 ? 4 : mid + slide;
+    const edge = side < 0 ? y0 + len : y0; // 맞물리는 끝
+    r(1, y0, w - 2, len, ink);
+    r(2, y0, w - 4, len, body);
+    r(2, y0, 2, len, light);
+    r(w - 5, y0, 3, len, dark);
+    // 양옆 신호 띠: 닫혀 있으면 주황, 열리는 동안에는 등불 색
+    for (let k = 3; grand && k < len - 8; k += 6) {
+      const sy = side < 0 ? edge - 8 - k : edge + 6 + k;
+      r(5, sy, 2, 3, signal);
+      r(w - 8, sy, 2, 3, signal);
+    }
+    for (let k = 9; k < len - 6; k += 9) {
+      const ry = side < 0 ? edge - k : edge + k - 1;
+      r(4, ry, w - 9, 1, dark);
+      r(4, ry + (side < 0 ? 1 : -1), w - 9, 1, light);
+    }
+    // 맞물리는 끝의 띠와 이빨
+    if (len >= 6) {
+      r(2, side < 0 ? edge - 5 : edge + 2, w - 4, 3, trim);
+      r(2, side < 0 ? edge - 1 : edge, w - 4, 1, ink);
+      for (let i = 4; i < w - 8; i += 8) r(i + (side < 0 ? 0 : 4), side < 0 ? edge - 2 : edge + 1, 4, 1, light);
+    }
+    // 가운데 자물쇠 반쪽
+    if (len >= 10) {
+      const ly = side < 0 ? edge - 10 : edge + 1;
+      r(w / 2 - 9, ly, 18, 9, ink);
+      r(w / 2 - 8, side < 0 ? ly + 1 : ly, 16, 8, light);
+      r(w / 2 - 7, side < 0 ? ly + 2 : ly, 14, 7, dark);
+      r(w / 2 - 4, side < 0 ? ly + 5 : ly, 8, 4, closed ? signal : ink);
+    }
+  }
+  // 위아래 문틀: 선체 위로 튀어나온 두꺼운 틀과 신호등
+  for (const fy of grand ? [-7, h - 4] : []) {
+    r(-4, fy, w + 8, 11, ink);
+    r(-3, fy + 1, w + 6, 9, dark);
+    r(-3, fy + 1, w + 6, 1, light);
+    r(-3, fy + 2, w + 6, 4, body);
+    r(-3, fy + 6, w + 6, 1, trim);
+    r(w / 2 - 9, fy + 3, 18, 2, ink);
+    r(w / 2 - 8, fy + 3, 16, 2, signal);
+    r(0, fy + 3, 3, 2, signal);
+    r(w - 3, fy + 3, 3, 2, signal);
+  }
+  if (grand) return;
+  for (const fy of [0, h - 4]) {
+    r(0, fy, w, 4, ink);
+    r(1, fy + 1, w - 2, 2, dark);
+    r(w / 2 - 5, fy + 1, 10, 2, signal);
+  }
+}
+
 /** 문: 닫힘(잠겼으면 죔쇠가 물려 있다) → 여는 중(두 짝이 벽 속으로 물러난다) → 열림(문틀과 바닥 레일). 부서지면 밑동과 조각만 남는다 */
 export function drawDoors(ctx: CanvasRenderingContext2D, state: RunState, inView: (x: number, y: number, m: number) => boolean): void {
   const walls = state.walls;
   if (!walls) return;
-  const { originX, originY, skin } = walls.layout;
+  const { originX, originY, skin, ufoClass } = walls.layout;
   const doors = walls.grid.doors;
   let seen = openings.get(walls);
   if (!seen) openings.set(walls, (seen = doors.map((d) => (d.state === 'closed' ? null : -1))));
@@ -47,7 +145,8 @@ export function drawDoors(ctx: CanvasRenderingContext2D, state: RunState, inView
     const locked = !def.hp;
     const step = st === 'broken' ? 'broken' : st === 'closed' ? 0 : openStep(walls, i, state.time);
     const blink = locked && step === 0 && !visualSettings().reduceMotion ? Math.floor(state.time * 2) % 2 : 1;
-    drawDoorPlate(ctx, { skin, w: w / PIXEL.wuPerPx, h: h / PIXEL.wuPerPx, locked, step, blink }, x, y);
+    if (h >= w && walls.layout.outdoor) drawHatch(ctx, ufoClass, x, y, w / PIXEL.wuPerPx, h / PIXEL.wuPerPx, step === 'broken' ? DOOR_STEPS : step, blink, def.id === 'hatch');
+    else drawDoorPlate(ctx, { skin, w: w / PIXEL.wuPerPx, h: h / PIXEL.wuPerPx, locked, step, blink }, x, y);
     if (st === 'closed' && def.hp && hp < def.hp) {
       const tall = h >= w;
       ctx.fillStyle = '#07070c';

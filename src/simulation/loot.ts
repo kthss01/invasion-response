@@ -7,6 +7,7 @@ import { distSq } from '../core/math';
 import type { MissionReport } from '../squad/contract';
 import { hordeLootMul } from './shiftHorde';
 import { crowdLootMul } from './horde';
+import { lootPull } from './fieldSupply';
 import { nearestActiveSoldier } from './squad';
 import type { Enemy, RunState } from './state';
 import { enemyStableId } from './combat';
@@ -78,7 +79,8 @@ export function dropLoot(state: RunState, e: Enemy, explosive: boolean): void {
  * @param limit 이번 틱 시작 때 있던 전리품 수. 같은 틱에 떨어진 것은 다음 틱부터 줍는다.
  */
 export function updateLoot(state: RunState, dt: number, limit: number): void {
-  const { pickupRadius, magnetRadius, magnetSpeed } = state.balance.loot;
+  const { pickupRadius } = state.balance.loot;
+  const { radius: magnetRadius, speed: magnetSpeed } = lootPull(state, state.balance.loot.magnetRadius, state.balance.loot.magnetSpeed); // 회수 장비·회수 신호기 (뱀서 전환)
   const pSq = pickupRadius * pickupRadius;
   const mSq = magnetRadius * magnetRadius;
   const drops = state.loot.drops;

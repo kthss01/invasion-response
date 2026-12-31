@@ -1,6 +1,9 @@
 // 테스트 모드 상황 카드 (결정 75): 바로 해 볼 수 있는 상황 묶음. 카드마다 한 줄 설명과 "무엇을 봐야 하는지"를 둔다.
 // 카드는 설정 전체(지상 또는 공중)를 정하고, 도중 시작 상황(scene)을 함께 넣는다. 보조 기능(무적·배속)은 그대로 둔다.
 // 분대·적 수·시각은 [잠정] 시험용 값이다.
+import { CLASS_LINES, COMBAT_CLASSES, abilityOptions, type CombatClassId } from '../content/classes';
+import { CLASS_NAMES } from '../content/content';
+import { josa } from '../core/josa';
 import { COMMAND_ORDER_LIST, type CommandOrderDef } from '../content/commandOrders';
 import { SQUAD_SPECIALTIES, type SquadSpecialtyId } from '../content/squadSpecialties';
 import type { TacticId } from '../content/survivorShift';
@@ -14,7 +17,7 @@ export interface SandboxScenario {
   id: string;
   lab: 'ground' | 'air';
   /** 묶음 (카드 줄 제목) */
-  group: 'squad' | 'command' | 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
+  group: 'classes' | 'squad' | 'command' | 'shift' | 'pressure' | 'enemies' | 'rival' | 'missions' | 'indoor' | 'defense' | 'air' | 'soon';
   name: string;
   /** 한 줄 설명 */
   line: string;
@@ -26,7 +29,8 @@ export interface SandboxScenario {
 }
 
 export const SCENARIO_GROUP_NAMES: Record<SandboxScenario['group'], string> = {
-  squad: '분대 고유 스킬 — 특기마다 하나 (결정 104)',
+  classes: '일곱 병과 — 두 갈래를 끝까지 고른 소령',
+  squad: '본부 지원 — 분대 특기마다 하나 (결정 108)',
   command: '장교의 지휘 명령 — 병과마다 하나 (결정 105)',
   shift: '뱀서 전환',
   pressure: '위기 상황',
@@ -79,8 +83,8 @@ function lateSquad(): SandboxSoldierConfig[] {
     soldier('heavy', 5, 'laser', { armor: 'armor_alloy', items: ['grenade'] }),
     soldier('sniper', 5, 'laser', { armor: 'armor_reinforced', items: ['scope'] }),
     soldier('support', 5, 'laser', { armor: 'armor_reinforced', items: ['medkit'] }),
-    soldier('assault', 4, 'laser', { armor: 'armor_alloy' }),
-    soldier('heavy', 4, 'laser', { armor: 'armor_alloy' }),
+    soldier('rocketeer', 4, 'laser', { armor: 'armor_alloy' }),
+    soldier('engineer', 4, 'laser', { armor: 'armor_alloy' }),
   ];
 }
 
@@ -92,6 +96,8 @@ const g = (kind: SceneEnemy['kind'], count: number, dist: SceneEnemy['dist'] = '
 interface GroundSpec {
   squad: SandboxSoldierConfig[];
   mission: SandboxConfig['ground']['mission'];
+  /** 떨어진 비행체의 등급 (추락 현장·잔해 지대·불시착) */
+  ufoClass?: SandboxConfig['ground']['ufoClass'];
   chapter?: number;
   difficulty?: 1 | 2 | 3;
   threat?: number;
@@ -128,6 +134,7 @@ function ground(c: SandboxConfig, id: string, s: GroundSpec): SandboxConfig {
       seed: c.ground.seed,
       squad: s.squad,
       mission: s.mission,
+      ufoClass: s.ufoClass ?? d.ufoClass,
       chapter: s.chapter ?? 1,
       difficulty: s.difficulty ?? 1,
       threat: s.threat ?? 0,
@@ -174,19 +181,58 @@ const PRESS_CROWD: SceneEnemy[] = [g('chaser', 60, 'near'), g('chaser', 60, 'nea
 /** 정예가 이어서 오는 무리: 강한 적을 노리는 명령이 쓴다 */
 const ELITE_CROWD: SceneEnemy[] = [g('chaser', 40, 'near'), g('chaser', 40), g('brute', 3, 'mid', true), g('brute', 4, 'far', true)];
 
-/** 분대 고유 스킬 여섯 장 (18 문서 2절). 누적 레벨 7이라 스킬이 3단계다 */
+/** 본부 지원 여섯 장 (19 문서 4절)과 실내 한 장. 누적 레벨 7이라 스킬이 3단계다 */
 const SPECIALTY_CARDS: SandboxScenario[] = SQUAD_SPECIALTIES.map((s, i) => ({
   id: `squad-${s.id}`,
   lab: 'ground',
   group: 'squad',
   name: `${s.name} 분대 — ${s.skill.name}`,
-  line: `${s.line}. ${s.skill.when} "${s.skill.name}" 스킬이 저절로 나간다.`,
-  watch: ['스킬이 나가는 순간이 눈에 띄는지', '다른 특기의 분대와 싸우는 방법이 달라지는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
+  line: `${s.line}. ${s.skill.when} "${s.skill.name}"${josa(s.skill.name, '이')} 저절로 나가고, 준비되면 F 키나 단추로 먼저 부른다.`,
+  watch: ['무전, 바닥 예고, 본 효과, 흔적의 순서로 보이는지', 'F 키와 왼쪽 아래 단추로 먼저 부를 수 있고 남은 시간이 보이는지', '시험 규칙에서 분대 누적 레벨을 1·4·7로 바꾸면 스킬이 자라는지'],
   apply: (c) => ground(c, `squad-${s.id}`, {
     place: CARD_PLACES[i], squad: midSquad(s.id === 'breach' || s.id === 'frost' ? 'conventional' : 'laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
     specialty: s.id, squadGrade: 7, scene: { startSec: 60, enemies: s.id === 'breach' || s.id === 'frost' ? PRESS_CROWD : SKILL_CROWD },
   }),
 }));
+
+/** 병과 카드 (19 문서 2절): 병과와 갈래마다 한 장. 그 갈래만 고른 소령 하나와 병장 셋이 싸운다 */
+const CLASS_CARDS: SandboxScenario[] = COMBAT_CLASSES.flatMap((classId, i) =>
+  ([0, 1] as const).map((line): SandboxScenario => {
+    const picks = ([2, 3, 4, 5, 6, 7] as RankIndex[]).flatMap((r) => abilityOptions(classId, r).filter((a) => a.line === line));
+    const id = `class-${classId}-${line}`;
+    return {
+      id,
+      lab: 'ground',
+      group: 'classes',
+      name: `${CLASS_NAMES[classId]} — ${CLASS_LINES[classId][line]}`,
+      line: `${abilityOptions(classId, 1)[0].name}. 이 갈래로 ${picks.map((a) => a.name).join(', ')}까지 고른 소령이다.`,
+      watch: ['이 병과가 무엇을 하는지 바로 보이는지', '같은 병과의 다른 갈래와 싸우는 방법이 달라지는지', '능력을 하나씩 바꿔 끼우면 차이가 보이는지'],
+      apply: (c) => ground(c, id, {
+        place: CARD_PLACES[(i * 2 + line) % CARD_PLACES.length], squad: classSquad(classId, picks.map((a) => a.id)), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+        scene: { startSec: 60, enemies: [...SKILL_CROWD, g('spitter', 6, 'far')] },
+      }),
+    };
+  }),
+);
+
+/** 시험할 소령 하나와 다른 병과의 병장 셋 */
+function classSquad(classId: CombatClassId, picks: string[]): SandboxSoldierConfig[] {
+  const others = midSquad('laser').filter((s) => s.classId !== classId).slice(0, 3);
+  return [soldier(classId, 7, 'laser', { armor: 'armor_alloy', picks }), ...others];
+}
+/** 실내의 본부 지원: 하늘에서 오는 지원이 드론으로 바뀐다 */
+const SPECIALTY_INDOOR_CARD: SandboxScenario = {
+  id: 'squad-indoor',
+  lab: 'ground',
+  group: 'squad',
+  name: '실내의 본부 지원 — 공중 폭격',
+  line: '비행체 안에서는 공격기 대신 폭격 드론이 문을 뚫고 들어온다. 시험 규칙에서 분대 특기를 바꾸면 다른 지원도 실내 모습으로 볼 수 있다.',
+  watch: ['지원이 벽을 뚫고 터지지 않는지', '좁은 곳에서 분대가 가려지지 않는지', '특기를 바꿔도 실내에 어울리는 모습인지'],
+  apply: (c) => ground(c, 'squad-indoor', {
+    squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true, interior: 'ship',
+    specialty: 'storm', squadGrade: 7, scene: { startSec: 30, enemies: [g('chaser', 40, 'mid'), g('chaser', 60, 'far'), g('brute', 2, 'far', true)] },
+  }),
+};
 
 /** 그 명령을 내리는 대위와 병장 셋. 분대장이 쓰러지면 병장이 이어받는다 */
 function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
@@ -194,6 +240,9 @@ function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
   const captain = (classId: ClassId, augments?: SandboxSoldierConfig['augments']): SandboxSoldierConfig => soldier(classId, 6, 'laser', { armor: 'armor_alloy', ...(augments ? { augments } : {}) });
   switch (o.role) {
     case 'assault': return [captain('assault'), heavy, sniper, support];
+    case 'infantry': return [captain('infantry'), heavy, sniper, support];
+    case 'rocketeer': return [captain('rocketeer'), assault, sniper, support];
+    case 'engineer': return [captain('engineer'), assault, heavy, support];
     case 'heavy': return [captain('heavy'), assault, sniper, support];
     case 'sniper': return [captain('sniper'), assault, heavy, support];
     case 'support': return [captain('support'), assault, heavy, sniper];
@@ -202,12 +251,12 @@ function commandSquad(o: CommandOrderDef): SandboxSoldierConfig[] {
   }
 }
 
-/** 지휘 명령 여섯 장 (18 문서 4절). "버텨라"는 분대가 위태로워야 나가므로 체력을 깎고 시작한다 */
+/** 지휘 명령 아홉 장 (18 문서 4절). "버텨라"는 분대가 위태로워야 나가므로 체력을 깎고 시작한다 */
 const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
   id: `command-${o.role}`,
   lab: 'ground',
   group: 'command',
-  name: `${{ assault: '돌격병', heavy: '중화기병', sniper: '저격병', support: '의무병', mech: '기갑병', psi: '감응병' }[o.role]} 대위 — ${o.name}`,
+  name: `${{ ...CLASS_NAMES, mech: '기갑병', psi: '감응병' }[o.role]} 대위 — ${o.name}`,
   line: `${o.when} 명령을 내린다. ${o.text}.`,
   watch: ['누가 어떤 명령을 내렸는지 보이는지', '명령이 걸린 몇 초 동안 분대가 달라지는지', '분대장이 쓰러지면 병장이 지휘를 이어받는지'],
   apply: (c) => ground(c, `command-${o.role}`, {
@@ -217,7 +266,9 @@ const COMMAND_CARDS: SandboxScenario[] = COMMAND_ORDER_LIST.map((o, i) => ({
 }));
 
 export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
+  ...CLASS_CARDS,
   ...SPECIALTY_CARDS,
+  SPECIALTY_INDOOR_CARD,
   ...COMMAND_CARDS,
   // ─── 뱀서 전환 (결정 79): 설정에서 끄면 같은 상황을 지금 방식으로 한다 ───
   {
@@ -226,7 +277,7 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'shift',
     name: '뱀서 전환 — 첫 작전',
     line: '신병 네 명이 처음부터 끝까지. 약한 무리가 많이 오고, 잡을수록 분대 레벨이 오른다. 시드를 바꾸면 전술 후보가 달라진다.',
-    watch: ['뒤로 갈수록 쓸어버리는 느낌이 나는지', '2레벨마다 전술을 고르는 횟수가 알맞은지', '설정에서 끄고 같은 상황을 해 보면 어느 쪽이 나은지'],
+    watch: ['뒤로 갈수록 쓸어버리는 느낌이 나는지', '전술을 고르는 횟수가 알맞고 전투가 자주 끊기지 않는지', '설정에서 끄고 같은 상황을 해 보면 어느 쪽이 나은지'],
     apply: (c) => ground(c, 'shift-first', { squad: [soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional'), soldier('rookie', 0, 'conventional')], mission: storyMissionIds()[0], chapter: 1, threat: 1, shift: true }),
   },
   {
@@ -251,24 +302,48 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     id: 'shift-sweep',
     lab: 'ground',
     group: 'shift',
-    name: '뱀서 전환 — 쓸어버리기 (포격과 번개)',
-    line: '3분 20초, 분대 레벨 18. 포격 요청·추적 미사일·연쇄 번개·호위 드론이 최고 단계이고 조합 둘이 켜져 있다.',
-    watch: ['화면이 쓸려 나가는 느낌이 나는지', '효과가 많아도 분대와 적의 공격 예고가 보이는지', '가만히 서 있으면 위험해지는지'],
+    name: '지상전 성장 — 화력 지원',
+    line: '3분 20초, 분대 레벨 18. 박격포·유도 미사일·무장 드론·기총 소사가 최고 단계이고, 짝 강화 셋으로 모두 진화해 있다.',
+    watch: ['화면이 쓸려 나가는 느낌이 나는지', '네 가지가 때리는 모양이 서로 다른지', '효과가 많아도 분대와 적의 공격 예고가 보이는지'],
     apply: (c) => ground(c, 'shift-sweep', {
       place: 'farmland', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true, hpCells: true,
-      scene: { startSec: 200, squadLevel: 18, tactics: [...full('barrage'), ...full('seekers'), ...full('arcBolt'), ...full('escortDrone')], enemies: SWARM },
+      scene: { startSec: 200, squadLevel: 18, tactics: [...full('barrage'), ...full('seekers'), ...full('arcBolt'), ...full('escortDrone'), 'chainBlast', 'gearCycle', 'fireRate'], enemies: SWARM },
     }),
   },
   {
     id: 'shift-sweep-fire',
     lab: 'ground',
     group: 'shift',
-    name: '뱀서 전환 — 쓸어버리기 (불과 덫)',
-    line: '같은 3분 20초에 화염 고리·충격파·중력 덫·냉각 장막이 최고 단계이고, 지뢰와 관통 광선도 있다.',
-    watch: ['화염 파동과 빙결 덫 조합이 눈에 띄는지', '덫과 장막 속에서도 단단한 적이 보이는지', '위 카드의 전술과 비교해 어느 쪽이 더 재미있는지'],
+    name: '지상전 성장 — 불과 연막',
+    line: '같은 3분 20초에 소이탄·충격 수류탄·미끼 신호기·최루 연막이 최고 단계로 진화해 있고, 지뢰와 지향성 폭약도 있다.',
+    watch: ['타는 바닥과 연막 속에서도 단단한 적이 보이는지', '미끼 신호기에 적이 몰리는 것이 보이는지', '위 카드와 비교해 어느 쪽이 더 재미있는지'],
     apply: (c) => ground(c, 'shift-sweep-fire', {
       place: 'forest', squad: lateSquad(), mission: 'general:eliminate', chapter: 6, difficulty: 3, threat: 7, shift: true, hpCells: true,
-      scene: { startSec: 200, squadLevel: 18, tactics: [...full('flameRing'), ...full('shockwave'), ...full('gravityWell'), ...full('cryoField'), 'mineTrail', 'lanceBeam'], enemies: SWARM },
+      scene: { startSec: 200, squadLevel: 18, tactics: [...full('flameRing'), ...full('shockwave'), ...full('gravityWell'), ...full('cryoField'), 'mineTrail', 'lanceBeam', 'mobility', 'fieldAid', 'recovery', 'gearCycle'], enemies: SWARM },
+    }),
+  },
+  {
+    id: 'shift-evolve',
+    lab: 'ground',
+    group: 'shift',
+    name: '지상전 성장 — 진화 직전',
+    line: '분대 레벨 8, 1분. 박격포와 저격 지원이 최고 단계이고 강화는 없다. 짝 강화를 고르면 진화한다.',
+    watch: ['고르는 창에서 지원 화기와 강화가 한눈에 나뉘는지', '진화의 짝을 그림만 보고 알 수 있는지', '진화한 순간 달라진 것이 느껴지는지'],
+    apply: (c) => ground(c, 'shift-evolve', {
+      place: 'suburb', squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+      scene: { startSec: 60, squadLevel: 8, tactics: [...full('barrage'), ...full('jointFire'), 'seekers', 'mineTrail'], enemies: SWARM },
+    }),
+  },
+  {
+    id: 'shift-supplies',
+    lab: 'ground',
+    group: 'shift',
+    name: '지상전 성장 — 맵에서 줍는 물건',
+    line: '회수 신호기·응급 키트·탄약 상자·무전기와 부술 수 있는 군용 물건이 둘레에 있고, 보급 상자가 내려오고 있다. 분대는 다친 채 시작한다.',
+    watch: ['무엇을 주웠는지 바로 아는지', '미니맵과 화면 가장자리를 보고 찾아갈 수 있는지', '조각이 빨려 오고 상자가 열리는 순간이 시원한지'],
+    apply: (c) => ground(c, 'shift-supplies', {
+      place: 'downtown', squad: midSquad('laser'), mission: 'general:eliminate', chapter: 3, difficulty: 2, threat: 4, shift: true, hpCells: true,
+      scene: { startSec: 60, squadLevel: 8, tactics: [...full('barrage'), 'seekers', 'fireRate'], hp: 50, enemies: SWARM, supplies: true },
     }),
   },
   {
@@ -327,6 +402,31 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
         shift: true,
         hpCells: true,
         scene: { startSec: 120, enemies: [g('chaser', 60, 'near'), g('chaser', 40), g('brute', 5), g('spitter', 6)] },
+      }),
+  },
+  {
+    id: 'gear-shield',
+    lab: 'ground',
+    group: 'shift',
+    name: '뱀서 전환 — 방패',
+    line: '돌격병이 방탄 방패, 중화기병이 갑주 방패를 들었다. 사수가 많은 무리가 몰려온다. 1·2번은 앞의 무리를 크게 밀치고, 3번은 가는 쪽으로 튀어 나간다.',
+    watch: ['방패를 든 대원이 위협 쪽 앞에 서서 탄을 막는지', '방패가 깨지고 다시 드는 것이 보이는지', '밀친 뒤 앞이 열리는지', '단추가 빛나는 때와 결과 글이 맞는지'],
+    apply: (c) =>
+      ground(c, 'gear-shield', {
+        place: 'suburb',
+        squad: [
+          soldier('assault', 3, 'laser', { items: ['riot_shield'] }),
+          soldier('heavy', 3, 'laser', { items: ['carapace_shield'] }),
+          soldier('sniper', 3, 'laser', { items: ['thrust_pack'] }),
+          soldier('support', 3, 'laser', { items: ['flashbang'] }),
+        ],
+        mission: 'general:eliminate',
+        chapter: 3,
+        difficulty: 2,
+        threat: 4,
+        shift: true,
+        hpCells: true,
+        scene: { startSec: 120, enemies: [g('chaser', 50, 'near'), g('chaser', 50), g('brute', 4), g('spitter', 14)] },
       }),
   },
   {
@@ -606,8 +706,17 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     group: 'missions',
     name: '구조',
     line: '생존자를 찾아 수송기에 태운다. 일부만 태우고 떠날 수도 있다.',
-    watch: ['생존자가 따라오는지', '수송기에 실제로 탄 사람만 구조로 세는지', '일부만 태우고 떠나기'],
+    watch: ['숨은 곳에서 나와 따라오는지', '수송기에 실제로 탄 사람만 구조로 세는지', '일부만 태우고 떠나기'],
     apply: (c) => ground(c, 'mission-rescue', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 2 }),
+  },
+  {
+    id: 'rescue-escort',
+    lab: 'ground',
+    group: 'missions',
+    name: '시민 호위',
+    line: '시민 셋이 이미 따라온다. 적과 사수가 몰려온다. 두 번 맞은 시민은 죽는다.',
+    watch: ['한 줄로 따라오고, 멈추면 대원들 사이로 모이는지', '맞으면 다치고 더 맞으면 쓰러지는지', '무전과 화면 위의 사람 표시가 바뀌는지', '수송기에 올라타는지'],
+    apply: (c) => ground(c, 'rescue-escort', { place: 'downtown', squad: midSquad(), mission: 'general:rescue', chapter: 2, threat: 5, scene: { startSec: 40, escorting: 3, enemies: [g('chaser', 24), g('runner', 10), g('spitter', 8)] } }),
   },
   {
     id: 'mission-capture',
@@ -645,6 +754,34 @@ export const SANDBOX_SCENARIOS: readonly SandboxScenario[] = [
     watch: ['제어반에 머무는 동안 환기구에서 나오는 경비', '격문이 열리는 순간', '지휘 개체가 조종실에 들어가기 전까지 자리를 지키는지'],
     // 맵은 작전이 스스로 고른다 (결정 61·62). "맵" 설정은 야외 그대로 둔다
     apply: (c) => ground(c, 'mission-raid', { squad: midSquad(), mission: 'general:raid', chapter: 2, threat: 2 }),
+  },
+  // ─── 비행체가 떨어진 세 전장 (19 문서 12절, 결정 120). "격추한 비행체" 설정으로 등급을 바꾸면 맵이 달라진다 ───
+  {
+    id: 'wreck-debris',
+    lab: 'ground',
+    group: 'missions',
+    name: '잔해 지대',
+    line: '미사일로 터뜨린 포획선. 조각이 한 방향으로 길게 흩어졌다. 아홉 개 중 다섯 개면 떠날 수 있다.',
+    watch: ['큰 토막과 불 자국이 이어지는 방향', '큰 토막 뒤에서 적탄이 막히는지', '먼 조각까지 거둘지 고르는 재미'],
+    apply: (c) => ground(c, 'wreck-debris', { squad: midSquad(), mission: 'debris', ufoClass: 'abductor', chapter: 2, threat: 3 }),
+  },
+  {
+    id: 'wreck-crash',
+    lab: 'ground',
+    group: 'missions',
+    name: '추락 현장',
+    line: '포로 떨어뜨린 수송선. 긴 고랑 끝에 부서진 선체가 박혀 있다. 부품은 선체 둘레와 고랑에 있다.',
+    watch: ['선체가 화면에 크게 보이는지', '선체를 끼고 적탄을 피하는 맛', '적이 선체를 돌아서 오는지'],
+    apply: (c) => ground(c, 'wreck-crash', { squad: midSquad(), mission: 'crash', ufoClass: 'transport', chapter: 3, threat: 4 }),
+  },
+  {
+    id: 'wreck-landing',
+    lab: 'ground',
+    group: 'missions',
+    name: '불시착한 비행체',
+    line: '온전하게 내려앉은 포획선. 바깥 경비를 뚫고 출입구를 연 뒤, 안에서 제어반을 끄고 지휘 개체를 쓰러뜨린다.',
+    watch: ['바깥에서 안으로 걸어 들어가는 느낌', '선체 모양과 안의 방이 맞는지', '좁은 안에서 몰리는 정도'],
+    apply: (c) => ground(c, 'wreck-landing', { squad: midSquad(), mission: 'grounded', ufoClass: 'abductor', chapter: 3, threat: 3 }),
   },
   // ─── 기지 방어전 (결정 65, 계획 13): 표본 기지에서 싸운다. 시드가 노려지는 시설을 정한다 ───
   {

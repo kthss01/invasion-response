@@ -5,7 +5,7 @@ import type { CombatClassId } from './classes';
 
 export type CombatRole = CombatClassId | 'mech' | 'psi';
 
-export const COMBAT_ROLES: readonly CombatRole[] = ['assault', 'heavy', 'sniper', 'support', 'mech', 'psi'];
+export const COMBAT_ROLES: readonly CombatRole[] = ['assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer', 'mech', 'psi'];
 
 /** 기갑 > 감응 > 병과 순으로 정한다. 신병은 null. 런의 대원(Soldier)과 출격 대원(DeployedSoldier)을 모두 받는다 */
 export function combatRole(s: { classId: ClassId; mech?: unknown; psi?: unknown }): CombatRole | null {

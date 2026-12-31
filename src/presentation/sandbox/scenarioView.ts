@@ -3,7 +3,6 @@
 // 자주 쓰는 조정만 먼저 보이고, 대원 한 명씩·장비·개량 공방 같은 세부 설정은 접어 둔다.
 import { COMMAND } from '../../content/commandOrders';
 import { RANK_NAMES, WEAPON_TIER_NAMES } from '../../content/content';
-import { SHIFT } from '../../content/survivorShift';
 import { TIER_ORDER } from '../../content/guns';
 import { AIR_WING } from '../../content/aircraft';
 import { ALIEN_STAGE_MAX, UFO_NAMES } from '../../content/ufos';
@@ -125,6 +124,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
     range('분대 HP %', sc.hp, 5, 100, (v) => putScene({ hp: v }), 'q-hp'),
     range('탄창 남은 탄 %', sc.ammo, 0, 100, (v) => putScene({ ammo: v }), 'q-ammo'),
     range('쓰러진 대원', sc.downed, 0, 3, (v) => putScene({ downed: v }), 'q-downed'),
+    ...(gr.mission === 'general:rescue' ? [range('이미 따라오는 시민', sc.escorting, 0, 4, (v) => putScene({ escorting: v }), 'q-escorting')] : []),
     range('보스 남은 HP % (0 = 없음)', sc.bossHp, 0, 100, (v) => putScene({ bossHp: v }), 'q-boss'),
     toggle('수송기 불러 둔 채 시작', sc.extraction, (v) => putScene({ extraction: v }), 'q-extract'),
     toggle('미리 놓은 적을 모두 처치하면 끝 (생성 표 멈춤)', sc.clearToWin, (v) => putScene({ clearToWin: v }), 'q-clear'),
@@ -153,7 +153,7 @@ function groundTweaks(h: ScenarioViewHost): HTMLElement {
 
 /** 시험 규칙의 도움말. 수치와 계급은 규칙에서 읽는다 */
 export const RULE_HELP = {
-  shift: `경험치 조각으로 분대 레벨이 오르고, ${SHIFT.level.tacticEvery}레벨마다 전술을 고른다`,
+  shift: `경험치 조각으로 분대 레벨이 오르고, 지원 화기와 강화를 골라 진화시킨다`,
   orders: `분대장이 병과마다 다른 명령을 저절로 내린다. 장교(소위 이상)가 없으면 ${RANK_NAMES[COMMAND.succession.minRank]}이 대행하고, 쓰러지면 계급이 가장 높은 대원이 이어받는다`,
 } as const;
 

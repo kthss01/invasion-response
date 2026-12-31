@@ -1,4 +1,4 @@
-// 병과 능력 발동 연출 (결정 54): 반격 충격, 질주, 치고 빠지기, 광란 돌격, 투지, 가속 사격, 급소 사격.
+// 병과 능력 발동 연출 (결정 54): 반격 충격, 광란 사격, 투지, 가속 사격, 급소 사격.
 // 아군이 만든 효과라 청록·흰색을 바탕으로 쓰고, 빨강(위험)·노랑(선택)은 쓰지 않는다. 소리는 audio/eventMap.ts 가 맡는다.
 import type { GameEvent, RunState, Soldier } from '../../simulation/state';
 import type { FxKit } from './kit';
@@ -8,7 +8,6 @@ import { fxLimits } from './settings';
 const ALLY = '143, 227, 208';
 const TEAL = '#8fe3d0';
 const ASSAULT_HEX = '#ff8a5c';
-const ASSAULT = '255, 138, 92';
 const HEAT = '#ff9a3a';
 /** 투지 회복은 자주 온다: 같은 대원은 이 간격(초)마다 한 번만 그린다 */
 const GRIT_GAP = 0.3;
@@ -16,8 +15,7 @@ const GRIT_GAP = 0.3;
 export type AbilityEvent = Extract<GameEvent, { type: 'abilityTriggered' }>;
 
 /** 달리는 동안 잔상을 남기는 능력 → 잔상 색 */
-// 치고 빠지기는 돌격병의 주황이다 (18 문서 0절 9: 청록은 병과 색이 아니다). 빠른 회복은 회복이라 하늘빛으로 남긴다
-const DASH_COLORS: Record<string, string> = { assault_quick_recover: '#bfeaff', assault_hit_and_run: ASSAULT_HEX };
+const DASH_COLORS: Record<string, string> = { assault_frenzy: ASSAULT_HEX };
 
 /** 대원의 켜져 있는 질주 능력 색 (순수 함수, 없으면 null) */
 export function dashColor(s: Pick<Soldier, 'state' | 'abilityStates'>): string | null {
@@ -61,13 +59,8 @@ export class AbilityPulse {
         kit.burst(x, y, { n: 16, colors: ['#8c877e', '#c9c4b8', '#ffc9a8'], speed: [170, 320], life: [0.2, 0.36], size: [4, 2], streak: 2, layer: 'ground', important: true });
         break;
       }
-      case 'assault_quick_recover':
-      case 'assault_hit_and_run':
-        kit.ring(x, y, 26, 0.22, ev.abilityId === 'assault_hit_and_run' ? ASSAULT : ALLY, 4);
-        kit.burst(x, y, { n: 6, colors: [DASH_COLORS[ev.abilityId], '#ffffff'], speed: [70, 150], life: [0.14, 0.26], streak: 1 });
-        break;
       case 'assault_frenzy':
-        // 돌입이 이어진다: 두 번 뛰는 고리와 위로 솟는 불똥
+        // 광란 사격: 두 번 뛰는 고리와 위로 솟는 불똥
         kit.ring(x, y, 34, 0.24, '255, 154, 58', 6);
         kit.later(0.14, () => kit.ring(x, y, 48, 0.28, '255, 226, 196', 5));
         kit.burst(x, y, { n: 12, colors: [HEAT, '#ffffff'], speed: [90, 190], life: [0.25, 0.45], angle: -Math.PI / 2, spread: 1.8, streak: 2, important: true });

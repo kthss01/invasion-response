@@ -40,6 +40,7 @@ export const EVENT_VOICES: Readonly<Record<string, VoiceLines>> = {
   interrogationDone: { who: 'lab', lines: ['말을 했다기보다, 새어 나온 것을 받아 적었습니다.'] },
   enhanceDone: { who: 'lab', lines: ['경과가 좋습니다. 내일부터 움직여도 됩니다.', '거울을 오래 보더군요. 곧 익숙해질 겁니다.'] },
   recruitArrived: { who: 'ops', lines: ['지원자가 도착했습니다. 짐은 가방 하나입니다.', '신병이 왔습니다. 길을 두 번 잃었답니다.'] },
+  wingSlotOpen: { who: 'ops', lines: ['이제 혼자 올려 보내지 않아도 됩니다. 누구를 붙일지 정해 주십시오.', '편대를 짤 수 있습니다. 앞에 설 기체부터 고르시죠.'] },
   foundryDone: { who: 'engineering', lines: ['시험 사격까지 마쳤습니다. 바로 쓰셔도 됩니다.', '손본 만큼 버텨 줄 겁니다.'] },
 };
 
@@ -137,6 +138,7 @@ export const MONTH_EVENT_LABELS: Readonly<Record<string, { label: string; tone: 
   abductionFailed: { label: '실패한 납치 대응', tone: 'note' },
   ufoEscaped: { label: '요격했으나 이탈', tone: 'note' },
   councilIgnored: { label: '거절한 협약 특수 임무', tone: 'note' },
+  civiliansLost: { label: '지키지 못한 구조 요청', tone: 'note' },
   councilFailed: { label: '실패한 협약 특수 임무', tone: 'note' },
 };
 

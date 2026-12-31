@@ -16,8 +16,8 @@ export type DebriefPreviewId = (typeof DEBRIEF_PREVIEWS)[number];
 /** [병과, 계급, 결과, 처치, 사격, 명중, 쓰러짐, 잃은 칸, 진급 계급(없으면 그대로)] */
 type Line = readonly [ClassId, RankIndex, SoldierRunOutcome, number, number, number, number, number, RankIndex?];
 
-const GUN: Record<ClassId, SoldierRecord['loadout']['gun']> = { rookie: 'assaultRifle', assault: 'pumpShotgun', heavy: 'hmg', sniper: 'sniperRifle', support: 'assaultRifle' };
-const FIRST: Record<ClassId, string[]> = { rookie: [], assault: ['assault_close_quarters'], heavy: ['heavy_rocket_launcher'], sniper: ['sniper_marksman'], support: ['support_medic_kit'] };
+const GUN: Record<ClassId, SoldierRecord['loadout']['gun']> = { rookie: 'assaultRifle', assault: 'pumpShotgun', infantry: 'assaultRifle', rocketeer: 'carbine', heavy: 'hmg', sniper: 'sniperRifle', support: 'carbine', engineer: 'carbine' };
+const FIRST: Record<ClassId, string[]> = { rookie: [], assault: ['assault_close_quarters'], infantry: ['infantry_focus_fire'], rocketeer: ['heavy_rocket_launcher'], heavy: ['heavy_pinning_fire'], sniper: ['sniper_marksman'], support: ['support_medic_kit'], engineer: ['engineer_turret'] };
 const NICKS = ['돌풍', '포대', '매눈', '등불', '쐐기', '서리'];
 
 interface Setup {

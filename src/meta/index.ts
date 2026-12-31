@@ -133,6 +133,8 @@ export {
 // 공개 시간 진행은 끝나면 작전 목록을 갱신한다 (스토리 관문이 열리면 바로 스토리 작전)
 export { applyAirReport, passDays, passHours } from './flow';
 export type { CampaignAdvance } from './base';
+export { rushFinish, rushQuote } from './rush';
+export type { RushDone, RushQuote, RushTarget } from './rush';
 export { nowHour } from './clock';
 export { gelCansFor } from './gel';
 export { resourceShortages, missionResourceHints, missionGains } from './shortages';
@@ -156,9 +158,11 @@ export {
 export type { FoundryShortage, FoundryStatus, FoundryView } from './foundry';
 
 // 분대 배속·혜택 (16 문서)
-export { squadOf, squadBenefit, squadPlan, musterLeader, createSquad, renameSquad, setSquadEmblem, setSquadSpecialty, appointSquadLeader, disbandSquad, assignToSquad } from './squads';
+export { squadOf, squadBenefit, squadPlan, musterLeader, createSquad, renameSquad, setSquadEmblem, setSquadSpecialty, appointSquadLeader, disbandSquad, assignToSquad, fillSquad } from './squads';
 export { recruitBlock, requestRecruit } from './recruitment';
 export type { SquadBenefit, SquadGrowth } from './squads';
+export { pickSortie, restSwaps, type RestSwap } from './sortiePick';
+export { restForecast, type RestForecast } from './fatigue';
 
 // 강화 작업 틀 (강화 병사 09): 유전자 시술·기갑 개조·감응 시험
 export { ENHANCE_FACILITY, ENHANCE_CANCEL_REFUND, enhanceJobOf, enhanceBlock, beginEnhance, cancelEnhance, canDeploy, geneBlock, beginGene, advanceEnhanceDay, enhanceResultText } from './enhance';
@@ -183,6 +187,7 @@ export {
   crashSalvage,
 } from './air';
 export type { AirDebrief } from './air';
+export { WING_RESEARCH, wingSlots, openedWingSlot, wingPlan, launchWing, setWingSeat, wingGaps, type WingSlot, type WingGap } from './airWing';
 // 요격기 파일럿 (결정 47·48)
 export { pendingPerkRanks, choosePerk, startingPilots, pilotOf, canLaunch, launchBlocker, assignPilot, rankForXp, skillToRaise, crewOf, applyPilotReport, advancePilotDay } from './pilots';
 export type { PilotDebrief } from './pilots';

@@ -4,15 +4,16 @@
 import './hangar.css';
 import { HULLS } from '../../content/aircraft';
 import { MATERIAL_NAMES } from '../../content/content';
-import { META_ERROR_TEXT, orderInterceptor, type CampaignState, type MetaResult } from '../../meta';
+import { META_ERROR_TEXT, launchBlocker, orderInterceptor, setWingSeat, wingGaps, wingPlan, type CampaignState, type MetaResult, type WingGap } from '../../meta';
 import { button, el } from '../base/viewParts';
 import { CraftWindow } from './craftWindow';
 import { pilotCard } from './pilotCard';
 import { PilotWindow } from './pilotWindow';
 import { HANGAR_H, bayCenters, bayPitch } from './hangarArt';
-import { bayStatus, damageLevel, hangarBays, hangarSummary, orderChoices, type HangarBay } from './model';
+import { bayStatus, craftLook, damageLevel, hangarBays, hangarSummary, orderChoices, wingSeatViews, type HangarBay } from './model';
 import type { CraftSlotId } from './model';
 import { HangarStage, craftCanvas } from './stage';
+import { wingGapList, wingIcon, wingSeats } from './wingSeats';
 import { wrapTab } from './wrapTab';
 
 export interface HangarHooks {
@@ -28,10 +29,13 @@ export class HangarView {
   readonly stage = new HangarStage();
   private readonly scene = el('div', 'hg-scene');
   private readonly bays = el('div', 'hg-bays', undefined, { role: 'group', 'aria-label': '격납고 칸' });
+  private readonly wing = el('section', 'hg-wing', undefined, { 'aria-label': '편대' });
   private readonly pilots = el('div', 'hg-pilots');
   private readonly message = el('p', 'hg-msg', '', { role: 'status' });
   private c: CampaignState | null = null;
   private width = 0;
+  /** 기체를 고르는 중인 편대 자리 (0부터) */
+  private seat: number | null = null;
   private craft: CraftWindow | null = null;
   private pilot: PilotWindow | null = null;
   private order: HTMLElement | null = null;
@@ -52,7 +56,7 @@ export class HangarView {
   ) {
     this.root = el('div', 'hg-view');
     this.scene.append(this.stage.root, this.bays);
-    this.root.append(this.scene, this.message, this.pilots);
+    this.root.append(this.scene, this.message, this.wing, this.pilots);
     new ResizeObserver(() => {
       const w = this.root.clientWidth;
       if (w > 0 && w !== this.width) {
@@ -81,6 +85,8 @@ export class HangarView {
     this.craft?.close(false);
     this.pilot?.close(false);
     this.closeOrder(false);
+    this.seat = null;
+    if (this.c) this.renderWing(this.c);
     this.message.textContent = '';
   }
 
@@ -105,10 +111,92 @@ export class HangarView {
     const c = this.c;
     if (!c) return;
     const at = document.activeElement as HTMLElement | null;
-    const key = at && this.root.contains(at) ? (at.dataset.bay ? `[data-bay="${at.dataset.bay}"]` : at.dataset.pilot ? `[data-pilot="${at.dataset.pilot}"]` : null) : null;
+    const key = at && this.root.contains(at) ? (at.dataset.bay ? `[data-bay="${at.dataset.bay}"]` : at.dataset.pilot ? `[data-pilot="${at.dataset.pilot}"]` : at.dataset.seat ? `[data-seat="${at.dataset.seat}"]` : null) : null;
     this.renderBays();
+    this.renderWing(c);
     this.pilots.replaceChildren(el('h3', 'ui-label', '파일럿'), ...c.pilots.map((p) => pilotCard(p, c.interceptors.find((i) => i.id === p.interceptorId)?.name ?? null, (id) => this.openPilot(id))));
     if (key) this.focus(key);
+  }
+
+  // ─── 편대 자리 (19 문서 8절) ───
+
+  private renderWing(c: CampaignState): void {
+    const seats = wingSeatViews(c);
+    const open = seats.filter((s) => s.open).length;
+    const solo = open === 1;
+    // 머리: 무엇인지와 열린 자리 수를 크게, 설명은 한 줄
+    const head = el('div', 'hg-wing-head');
+    const title = el('h3', 'hg-wing-title');
+    title.append(wingIcon('lead'), '편대');
+    const pips = el('span', 'hg-wing-pips', undefined, { 'aria-hidden': 'true' });
+    for (const s of seats) pips.append(el('i', s.open ? 'is-open' : undefined));
+    const count = el('span', 'hg-wing-count');
+    count.append(pips, `열린 자리 ${open} / ${seats.length}`);
+    head.append(title, count, el('p', 'hg-note', solo ? '지금은 한 기만 나간다. 자리가 열리면 동료가 함께 난다.' : '자리를 눌러 기체를 고른다. 요격할 때 이 편대로 나간다.'));
+    const kids: HTMLElement[] = [head, wingSeats(seats, { picked: this.seat, onSeat: (n) => this.pickSeat(n) })];
+    const gaps = solo ? null : wingGapList(wingGaps(c), { label: gapLabel, go: (g) => this.solveGap(g) });
+    if (gaps) kids.push(gaps);
+    if (this.seat !== null) kids.push(this.seatChoices(c, this.seat));
+    this.wing.classList.toggle('has-gaps', gaps !== null);
+    this.wing.replaceChildren(...kids);
+  }
+
+  private pickSeat(n: number): void {
+    const c = this.c;
+    if (!c) return;
+    // 앉힐 기체가 더 없으면 바로 주문 창으로 간다
+    if (n >= wingPlan(c).length && c.interceptors.length <= n) {
+      this.openOrder();
+      return;
+    }
+    this.seat = this.seat === n ? null : n;
+    this.renderWing(c);
+    this.focus(this.seat === null ? `[data-seat="${n + 1}"]` : '.wing-choice:not(:disabled)');
+    // 고를 기체 목록이 화면 아래로 밀려나 있으면 보이는 데까지만 올린다
+    if (this.seat !== null) this.wing.querySelector('.wing-choices')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  private seatChoices(c: CampaignState, seat: number): HTMLElement {
+    const role = seat === 0 ? '편대장' : `동료 ${seat}`;
+    const box = el('div', 'wing-choices', undefined, { role: 'group', 'aria-label': `${role} 자리에 앉힐 기체` });
+    const head = el('div', 'wing-choices-head');
+    head.append(el('b', undefined, `${role} 자리에 앉힐 기체`), button('그만 고르기', () => this.pickSeat(seat), 'ui-btn ghost wing-choices-close'));
+    const list = el('div', 'wing-choices-list');
+    const wing = wingPlan(c).map((i) => i.id);
+    for (const i of c.interceptors) {
+      const at = wing.indexOf(i.id);
+      const block = launchBlocker(c, i);
+      const b = button('', () => this.sit(seat, i.id), `ui-btn wing-choice${at === seat ? ' is-on' : ''}${block ? ' is-waiting' : ''}`);
+      b.dataset.craft = i.id;
+      b.setAttribute('aria-pressed', String(at === seat));
+      const text = el('span', 'wing-choice-text');
+      text.append(
+        el('strong', undefined, i.name),
+        el('span', undefined, at === seat ? '지금 이 자리' : at === 0 ? '편대장과 자리를 바꾼다' : at > 0 ? `동료 ${at}과 자리를 바꾼다` : '편대 밖에서 대기 중'),
+        el('span', 'wing-choice-state', block ?? '출격 가능'),
+      );
+      b.append(craftCanvas(craftLook(i), 'small', 1, 'wing-choice-pic'), text);
+      if (at === seat) b.append(wingIcon('check'));
+      list.append(b);
+    }
+    box.append(head, list);
+    return box;
+  }
+
+  private sit(seat: number, id: string): void {
+    const r = setWingSeat(this.c!, seat, id);
+    this.seat = null;
+    if (r.ok) this.commit(r.campaign);
+    else {
+      this.message.textContent = META_ERROR_TEXT[r.error];
+      this.renderWing(this.c!);
+    }
+    this.focus(`[data-seat="${seat + 1}"]`);
+  }
+
+  private solveGap(g: WingGap): void {
+    if (g.kind === 'craft') this.openOrder();
+    else if (g.craftId) this.openCraft(g.craftId, g.kind === 'repair' ? undefined : 'pilot');
   }
 
   // ─── 장면과 칸 ───
@@ -230,6 +318,11 @@ export class HangarView {
     this.message.textContent = r.ok ? `${name} 주문 — ${days}일 뒤 도착` : META_ERROR_TEXT[r.error];
     if (r.ok) this.commit(r.campaign);
   }
+}
+
+/** 모자란 것 옆의 단추 이름. 기다리는 수밖에 없으면 null */
+function gapLabel(g: WingGap): string | null {
+  return g.kind === 'craft' ? '요격기 주문' : g.kind === 'order' ? null : g.kind === 'repair' ? '기체 보기' : '조종사 고르기';
 }
 
 export function materialsText(c: CampaignState): string {

@@ -54,15 +54,15 @@ describe('장비 쿨타임', () => {
     expect(itemBlockReason(s, b, 0)).toBeNull();
   });
 
-  it('섬광탄·연막탄·구급 키트·이동 장비는 한 대원이 쓰면 다른 대원의 것도 잠시 기다린다', () => {
-    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', loadout: kit(['flashbang', 'reflex_stim']) }), soldier({ id: 'b', loadout: kit(['flashbang', 'thrust_pack']) })]);
+  it('섬광탄·연막탄·구급 키트·반응 촉진제는 한 대원이 쓰면 다른 대원의 것도 잠시 기다린다', () => {
+    const s = squadRun(quietBalance(noFire), [soldier({ id: 'a', loadout: kit(['flashbang', 'reflex_stim']) }), soldier({ id: 'b', loadout: kit(['flashbang', 'reflex_stim']) })]);
     const [a, b] = s.squad;
     useItem(s, a, 0, { x: 100, y: 0 });
     expect(b.itemCooldowns.flashbang.left).toBe(8);
     run(s, 1);
     useItem(s, a, 1, null);
     expect(s.squadFx.hasteMul).toBe(BALANCE.items.reflexSpeedMul);
-    expect(b.itemCooldowns.thrust_pack.left).toBe(25);
+    expect(b.itemCooldowns.reflex_stim.left).toBe(25);
   });
 
   /** 6명이 모두 같은 장비를 두 개씩 들고 준비되는 대로 쓴다 */
@@ -112,7 +112,8 @@ describe('장비 쿨타임', () => {
       return n / t;
     };
     expect(uptime('stealth_smoke', (s) => s.squadFx.smokes.length > 0)).toBeLessThan(0.5);
-    expect(uptime('thrust_pack', (s) => s.squadFx.hasteLeft > 0)).toBeLessThan(0.5);
+    expect(uptime('reflex_stim', (s) => s.squadFx.hasteLeft > 0)).toBeLessThan(0.5);
+    expect(uptime('thrust_pack', (s) => s.squad[0].invuln > 0)).toBeLessThan(0.1);
     expect(uptime('flashbang', (s) => isBlinded(s.enemies[0]))).toBeLessThan(0.25);
   });
 });
@@ -269,11 +270,12 @@ describe('제압 충격기·시작 장비', () => {
     expect(e.alive).toBe(true);
   });
 
-  it('새 캠페인은 첫 소대의 두 명이 수류탄을 들고 시작하고, 창고 재고도 그대로다', () => {
+  it('새 캠페인은 첫 소대의 두 명이 수류탄을, 한 명이 방패를 들고 시작하고, 창고 재고도 그대로다', () => {
     const c = newCampaign(7);
     const first = c.squads[0].memberIds.map((id) => c.roster.find((r) => r.id === id)!);
     expect(first.filter((r) => r.loadout.items.includes('grenade'))).toHaveLength(2);
-    expect(c.roster.filter((r) => r.loadout.items.length > 0)).toHaveLength(2);
-    expect(c.inventory).toEqual({ medkit: 1, grenade: 2 });
+    expect(first.filter((r) => r.loadout.items.includes('riot_shield'))).toHaveLength(1);
+    expect(c.roster.filter((r) => r.loadout.items.length > 0)).toHaveLength(3);
+    expect(c.inventory).toEqual({ medkit: 1, grenade: 2, riot_shield: 1 });
   });
 });

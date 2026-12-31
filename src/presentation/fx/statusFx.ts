@@ -1,4 +1,4 @@
-// 적 상태·분대 효과 가운데 표시가 없던 것: 기관총 제압(mgSlowLeft), 표적 공유(shareLeft), 경직탄(stunLeft), 탄막(jamLeft), 연막 경계, 보호 장막 전개, 불티.
+// 적 상태·분대 효과 가운데 표시가 없던 것: 기관총 제압(mgSlowLeft), 경직탄(stunLeft), 탄막(jamLeft), 연막 경계, 불티.
 // 감속(제압 사격)·부식·표적 지정·불길·연막·장막의 기본 그림은 abilityFxView.ts 가 그린다.
 import { ABILITY_FX, PIXEL } from '../../content/visuals';
 import type { Enemy, RunState } from '../../simulation/state';
@@ -10,16 +10,15 @@ import { fxLimits } from './settings';
 const PX = PIXEL.wuPerPx;
 /** 탄막 표시를 모두 그리는 상한 [잠정]. 넘으면 셋에 하나만 그린다 */
 const JAM_FULL = 40;
-/** 제압 표시: 중화기병 색 */
+/** 제압 표시: 기관총병 색 */
 const SUPPRESS = '#d9c36a';
 
-export type EnemyStatus = 'suppressed' | 'shared' | 'stunned' | 'jammed';
+export type EnemyStatus = 'suppressed' | 'stunned' | 'jammed';
 
 /** 새로 그려야 할 적 상태 (순수 함수) */
 export function extraStatuses(e: Pick<Enemy, 'fx'>): EnemyStatus[] {
   const out: EnemyStatus[] = [];
   if ((e.fx?.mgSlowLeft ?? 0) > 0) out.push('suppressed');
-  if ((e.fx?.shareLeft ?? 0) > 0) out.push('shared');
   if ((e.fx?.stunLeft ?? 0) > 0) out.push('stunned');
   if ((e.fx?.jamLeft ?? 0) > 0) out.push('jammed');
   return out;
@@ -27,25 +26,11 @@ export function extraStatuses(e: Pick<Enemy, 'fx'>): EnemyStatus[] {
 
 export class StatusFx {
   private ember = 0;
-  private sheltered = false;
 
   constructor(private readonly kit: FxKit) {}
 
   clear(): void {
     this.ember = 0;
-    this.sheltered = false;
-  }
-
-  /** 불길에서 오르는 불티, 장막이 켜지는 순간의 파문 */
-  track(state: RunState): void {
-    const on = state.squadFx.shelterLeft > 0;
-    if (on && !this.sheltered) {
-      for (const s of state.squad) {
-        if (s.state !== 'active') continue;
-        this.kit.ring(s.x, s.y, 34, 0.35, ABILITY_FX.shelter.rgb, 6);
-      }
-    }
-    this.sheltered = on;
   }
 
   update(dt: number, state: RunState | null): void {
@@ -136,21 +121,9 @@ export class StatusFx {
       ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
       ctx.lineWidth = 4;
       ctx.stroke();
-      ctx.strokeStyle = SUPPRESS; // 중화기병의 색 (18 문서 0절 9). 주의 표시의 노랑보다 탁하고, 지휘 명령의 흰 갈매기와 방향·색이 다르다
+      ctx.strokeStyle = SUPPRESS; // 기관총병의 색 (18 문서 0절 9). 주의 표시의 노랑보다 탁하고, 지휘 명령의 흰 갈매기와 방향·색이 다르다
       ctx.lineWidth = 2;
       ctx.stroke();
-    }
-    // 표적 공유 (의무병): 몸 양옆의 하늘색 괄호
-    ctx.fillStyle = '#7fe0ff';
-    for (const e of state.enemies) {
-      if (!e.alive || (e.fx?.shareLeft ?? 0) <= 0 || !this.kit.visible(e.x, e.y, 0)) continue;
-      const d = e.radius + 5;
-      for (const side of [-1, 1]) {
-        const x = snapPx(e.x + side * d);
-        ctx.fillRect(x, snapPx(e.y) - PX * 3, PX, PX * 6);
-        ctx.fillRect(side < 0 ? x : x - PX, snapPx(e.y) - PX * 3, PX * 2, PX);
-        ctx.fillRect(side < 0 ? x : x - PX, snapPx(e.y) + PX * 2, PX * 2, PX);
-      }
     }
     let stuns = maxStunMarks();
     // 탄막 표시는 무리가 크면 셋에 하나만 그린다 (빽빽한 무리 위를 빗금이 덮어 대원이 묻혔다)

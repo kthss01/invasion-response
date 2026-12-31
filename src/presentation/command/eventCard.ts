@@ -1,5 +1,6 @@
 // 지휘소 사건 카드 (결정 74): 시간을 끊고 들어오는 보고. 뷰 모델의 맨 앞 AlertView → DOM. 상태를 바꾸지 않는다.
 // 카드의 약속: 첫 버튼(.ev-opt.primary)이 Enter, 마지막 .ev-opt 가 "넘기기"다. 카드 안에서 바로 고르는 버튼은 .ev-pick 을 쓴다.
+import { wingSeats } from '../hangar/wingSeats';
 import './eventCard.css';
 import { findResearch } from '../../content/research';
 import { researchPicture } from '../art/artView';
@@ -39,6 +40,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   ufoLanded: { term: '■ 경보 · 대공 감시망', icon: 'ufo', danger: true },
   crashSite: { term: '■ 지상 상황 · 추락 확인', icon: 'ufo' },
   debrisSite: { term: '■ 지상 상황 · 잔해 낙하', icon: 'ufo' },
+  landingSite: { term: '■ 지상 상황 · 불시착 확인', icon: 'ufo', danger: true },
   abduction: { term: '■ 경보 · 지상 상황', icon: 'ops', danger: true },
   terror: { term: '■ 긴급 · 테러 발생', icon: 'ops', danger: true },
   councilMission: { term: '■ 방위 협약 · 특수 임무', icon: 'ops' },
@@ -61,6 +63,7 @@ const ALERT_META: Record<CommandAlertType, { term: string; icon: IconId; danger?
   excavationDone: { term: '■ 기지 시설 보고', icon: 'engineering' },
   satelliteOnline: { term: '■ 위성 관제', icon: 'satellite' },
   satelliteLost: { term: '■ 위성 관제 · 신호 끊김', icon: 'satellite', danger: true },
+  wingSlotOpen: { term: '■ 격납고 보고', icon: 'hangar' },
   interceptorReady: { term: '■ 격납고 보고', icon: 'hangar' },
   interceptorArrived: { term: '■ 격납고 보고', icon: 'hangar' },
   recruitsArrived: { term: '■ 인사 보고', icon: 'barracks' },
@@ -289,6 +292,7 @@ function alertExtra(alert: AlertView, vm: CommandViewModel, act: ActFn, src: Her
   if (alert.type === 'ufoDetected' && alert.targetId) return contactFacts(alert, vm);
   if (alert.type === 'abduction' && alert.targetId) return missionCards(alert, vm, act, src);
   if (alert.type === 'monthlyReport' && vm.report) return reportPaper(vm.report, vm, aside);
+  if (alert.type === 'wingSlotOpen' && vm.wingSeats) return wingSeats(vm.wingSeats, { size: 'small', fresh: vm.wingSeats.filter((s) => s.open).length });
   return alert.targetId ? missionFacts(alert, vm) : null;
 }
 

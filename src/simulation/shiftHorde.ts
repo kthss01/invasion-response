@@ -105,7 +105,7 @@ export function shiftBalance(base: Balance, launch: RunLaunch, chapter: ChapterD
   if (rateMul > 1 && launch.hpCells) Object.assign(b.breaker, SHIFT.horde.cellBreaker);
   const power = squadPower(b, launch);
   const { escortDrone: d, shockwave: w } = SHIFT.tactics;
-  Object.assign(b.weapons.orbit, { blades: d.count.slice(), orbitRadius: d.orbitRadius, bladeRadius: d.bladeRadius, damage: d.count.map(() => d.damage * power), rehitInterval: d.rehit, angularSpeed: d.angularSpeed });
+  Object.assign(b.weapons.orbit, { blades: d.count.slice(), orbitRadius: d.orbitRadius, bladeRadius: d.bladeRadius, angularSpeed: d.angularSpeed });
   Object.assign(b.weapons.pulse, { cooldown: w.cooldown, radius: w.radius.slice(), damage: w.radius.map(() => w.damage * power) });
   return b;
 }

@@ -165,7 +165,9 @@ export function buildAirReport(state: AirState): AirReport {
         ? null
         : b?.fall === 'breakup'
           ? { ...site, expiresInHours: AIR_RUN.debrisExpiresHours, salvageFrac: 0, breakup: true }
-          : { ...site, expiresInHours: AIR_RUN.crashExpiresHours, salvageFrac: disruptorKill ? 1 : 0.5 },
+          : b?.fall === 'landing'
+            ? { ...site, missionKind: 'raid' as const, expiresInHours: AIR_RUN.crashExpiresHours, salvageFrac: 1, landing: true as const }
+            : { ...site, expiresInHours: AIR_RUN.crashExpiresHours, salvageFrac: disruptorKill ? 1 : 0.5 },
     timeSec: +state.time.toFixed(2),
     pilotId: c.pilot?.id ?? null,
     crew: crew.map(crewResult),

@@ -183,6 +183,8 @@ function boardCivilian(state: RunState, ship: DropshipState, obj: RescueObjectiv
   if (best < 0) return false;
   const c = obj.civilians[best];
   c.state = 'boarded';
+  c.pose = 'board';
+  c.poseTime = 0;
   obj.boarded.push(best);
   obj.following -= 1;
   state.events.push({ type: 'civilianBoarded', index: best, x: c.x, y: c.y, boarded: obj.boarded.length });

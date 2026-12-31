@@ -6,6 +6,7 @@ import type { Balance, EnemyKind, LootMaterial, SpawnKind, SpawnSegment } from '
 import { hordeSchedule, type HordeDef } from './garrison';
 import { validateBalance } from './validate';
 import type { InteriorId } from './interiors';
+import { CIVILIAN_HP } from './civilians';
 import type { CovertMode } from './covertMissions';
 
 /** 생존: 보스 처치 시 승리, 제한 시간 초과 시 패배 (현행 v0.1 규칙) */
@@ -33,6 +34,11 @@ export interface RecoverObjectiveDef {
   debrisDistMax: number;
   /** required 를 넘는 잔해(더 줍는 몫)만 따로 두는 배치 거리 [최소, 최대]. 없으면 나머지와 같은 거리에 섞인다 */
   extraDist?: readonly [number, number];
+  /**
+   * 비행체가 떨어진 자리(terrain/wreck.ts)를 따라 놓는 배치 (19 문서 12절). 없으면 출발점 둘레에 고르게 흩는다.
+   * wreck = 선체 양옆·코앞과 파인 자국 뒤쪽, 수송기는 선체 앞. band = 조각이 날아온 띠를 따라 앞뒤로 (거리 범위는 그대로)
+   */
+  scatter?: 'wreck' | 'band';
   pickupRadius: number; // 플레이어 중심 ↔ 잔해 거리가 이 값 이하이면 획득
   extractionDistMin: number; // 후송 지점 배치 거리 범위
   extractionDistMax: number;
@@ -71,7 +77,7 @@ export interface RescueObjectiveDef {
   distMin: number; // 시작 지점(원점)으로부터 배치 거리 범위
   distMax: number;
   findRadius: number; // 활동 대원 ↔ 시민 거리가 이 값 이하이면 따라오기 시작
-  hp: number; // 시민 HP
+  hp: number; // 시민 체력 칸 (맞을 때마다 한 칸, content/civilians.ts)
   /** 숨은 시민을 꺼내는 데 필요한 누적 시간(초). 대원이 findRadius 안에 머물러야 쌓인다. 없으면 닿는 순간 따라온다 */
   freeTime?: number;
   /**
@@ -160,6 +166,11 @@ export interface DefendObjectiveDef {
  */
 export interface RaidObjectiveDef {
   kind: 'raid';
+  /**
+   * 불시착한 비행체 (19 문서 12절): 제어반에 앞서 바깥에서 여는 출입구. zone 곁에 holdTime 만큼 머물면 door 문이 열린다.
+   * 경비(count × 난이도)는 시작할 때부터 문 앞을 지키고, 분대가 wakeRadius 안에 오거나 맞으면 덤빈다
+   */
+  hatch?: { door: string; zone: string; holdTime: number; holdRadius: number; wakeRadius: number; guards: readonly { kind: SpawnKind; count: number }[] };
   /** 제어반 구역과, 머무는 동안 경비가 나오는 생성 지점 */
   consoles: readonly { zone: string; vents: readonly string[] }[];
   /** 제어반에 머무는 동안 interval 초마다 count × 난이도 마리씩 나오는 경비 */
@@ -380,14 +391,14 @@ export const CHAPTERS: readonly ChapterDef[] = [
       kind: 'capture',
       spawnTime: 60, // [잠정]
       baseKind: 'brute', // [잠정] 전용 외형이 생기기 전까지 갑각형 외형을 빌린다
-      hp: 420, // [잠정] 위협도 가산(objectiveHpShare 5)을 크게 거는 대신 기본값을 낮췄다 (08 4절)
+      hp: 1470, // [잠정] 위협도 가산(objectiveHpShare 5)을 크게 거는 대신 기본값을 낮췄다 (08 4절). 420 은 강해진 분대에 6초 만에 쓰러졌다 (결정 121)
       speed: 85, // [잠정]
       contactDamage: 18, // [잠정]
       radius: 24, // [잠정]
-      suppressHp: 85, // [잠정] 최대 HP의 20%
+      suppressHp: 300, // [잠정] 최대 HP의 20%
       holdRadius: 80, // [잠정]
       holdTime: 6, // [잠정]
-      shield: { max: 100, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (위협도 가산을 HP 와 같이 받는다)
+      shield: { max: 350, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (위협도 가산을 HP 와 같이 받는다)
       summon: { interval: 15, count: 2, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다 (10초·3 → 15초·2)
     },
     timeLimit: 300, // [잠정]
@@ -396,15 +407,15 @@ export const CHAPTERS: readonly ChapterDef[] = [
     spawn: {
       // [잠정] 엘리트에 집중할 수 있도록 현행보다 완만한 일정
       schedule: [
-        { from: 0, to: 20, rate: 0.8, weights: { chaser: 1 } },
-        { from: 20, to: 45, rate: 1.8, arc: 1.8, weights: { chaser: 3, runner: 1 } }, // 첫 물결
-        { from: 45, to: 60, rate: 0.5, weights: { chaser: 1 } }, // 지휘 개체 전 숨 고르기
-        { from: 60, to: 90, rate: 1.6, weights: { chaser: 3, runner: 1 } },
-        { from: 90, to: 120, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.5 } }, // 절정
-        { from: 120, to: 140, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
-        { from: 140, to: 180, rate: 2.8, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } },
-        { from: 180, to: 200, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
-        { from: 200, to: 300, rate: 3.4, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 0, to: 20, rate: 1.28, weights: { chaser: 1 } },
+        { from: 20, to: 45, rate: 2.88, arc: 1.8, weights: { chaser: 3, runner: 1, brute: 0.7, spitter: 0.8 } }, // 첫 물결
+        { from: 45, to: 60, rate: 0.8, weights: { chaser: 1, brute: 0.7, spitter: 0.8 } }, // 지휘 개체 전 숨 고르기
+        { from: 60, to: 90, rate: 2.56, weights: { chaser: 3, runner: 1, brute: 0.7, spitter: 0.8 } },
+        { from: 90, to: 120, rate: 4.16, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.2, spitter: 1.3 } }, // 절정
+        { from: 120, to: 140, rate: 1.6, weights: { chaser: 3, runner: 1, brute: 0.7, spitter: 0.8 } }, // 숨 고르기
+        { from: 140, to: 180, rate: 4.48, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.6 } },
+        { from: 180, to: 200, rate: 1.6, weights: { chaser: 3, runner: 1, brute: 0.7, spitter: 0.8 } }, // 숨 고르기
+        { from: 200, to: 300, rate: 5.44, weights: { chaser: 3, runner: 2, brute: 1.7, spitter: 1.8 } },
       ],
     },
     radio: [
@@ -433,7 +444,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       victory: ['구조한 시민들이 놈들의 통신 장치를 봤다고 증언했다.', '회수한 장치에서 신호를 해독하면 지상 거점을 찾을 수 있다.'],
       defeat: ['시민을 지키지 못했다. 주거 구역은 놈들의 번식지가 됐다.', '다음 습격 지점에 다시 투입한다.'],
     },
-    objective: { kind: 'rescue', civilians: 5, required: 3, distMin: 500, distMax: 1400, findRadius: 60, hp: 120 }, // [잠정] 시민 HP 40 → 120: 40 은 따라오는 중 군중에 금방 쓰러졌다(봇 측정)
+    objective: { kind: 'rescue', civilians: 5, required: 3, distMin: 500, distMax: 1400, findRadius: 60, hp: CIVILIAN_HP }, // [잠정] 시민 HP 40 → 120: 40 은 따라오는 중 군중에 금방 쓰러졌다(봇 측정)
     timeLimit: 360, // [잠정]
     boss: { enabled: true, time: 150, profile: 'brood_mother' }, // [잠정] 2:30 번식 모체 — 제자리에서 번식체를 낳는다
     linkers: { from: 90, interval: 30, pairs: 1 }, // [잠정]
@@ -442,17 +453,17 @@ export const CHAPTERS: readonly ChapterDef[] = [
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 25, rate: 0.8, weights: { chaser: 1 } },
-        { from: 25, to: 60, rate: 1.4, weights: { chaser: 3, runner: 1 } },
-        { from: 60, to: 85, rate: 2.2, arc: 1.8, weights: { chaser: 3, runner: 2, spitter: 0.5 } }, // 첫 물결
-        { from: 85, to: 105, rate: 0.7, weights: { chaser: 1 } }, // 숨 고르기 — 연결체 첫 등장(1:30)
-        { from: 105, to: 135, rate: 2.2, weights: { chaser: 3, runner: 2, brute: 0.4, spitter: 0.6 } },
-        { from: 135, to: 150, rate: 0.6, weights: { chaser: 1 } }, // 보스 전 숨 고르기
-        { from: 150, to: 200, rate: 1.3, weights: { chaser: 3, runner: 2, spitter: 0.5 } }, // 번식 모체
-        { from: 200, to: 225, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 0.8 } }, // 절정
-        { from: 225, to: 245, rate: 0.8, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
-        { from: 245, to: 300, rate: 2.4, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 1 } },
-        { from: 300, to: 360, rate: 3, weights: { chaser: 3, runner: 2.5, brute: 1, spitter: 1.2 } },
+        { from: 0, to: 25, rate: 1.52, weights: { chaser: 1 } },
+        { from: 25, to: 60, rate: 2.66, weights: { chaser: 3, runner: 1, brute: 0.9, spitter: 1.1 } },
+        { from: 60, to: 85, rate: 4.18, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 0.9, spitter: 1.6 } }, // 첫 물결
+        { from: 85, to: 105, rate: 1.33, weights: { chaser: 1, brute: 0.9, spitter: 1.1 } }, // 숨 고르기 — 연결체 첫 등장(1:30)
+        { from: 105, to: 135, rate: 4.18, weights: { chaser: 3, runner: 2, brute: 1.3, spitter: 1.7 } },
+        { from: 135, to: 150, rate: 1.14, weights: { chaser: 1, brute: 0.9, spitter: 1.1 } }, // 보스 전 숨 고르기
+        { from: 150, to: 200, rate: 2.47, weights: { chaser: 3, runner: 2, brute: 0.9, spitter: 1.6 } }, // 번식 모체
+        { from: 200, to: 225, rate: 4.94, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.9 } }, // 절정
+        { from: 225, to: 245, rate: 1.52, weights: { chaser: 3, runner: 1, brute: 0.9, spitter: 1.1 } }, // 숨 고르기
+        { from: 245, to: 300, rate: 4.56, weights: { chaser: 3, runner: 2, brute: 1.7, spitter: 2.1 } },
+        { from: 300, to: 360, rate: 5.7, weights: { chaser: 3, runner: 2.5, brute: 1.9, spitter: 2.3 } },
       ],
     },
     radio: [
@@ -479,7 +490,7 @@ export const CHAPTERS: readonly ChapterDef[] = [
       victory: ['구조물 핵에서 거점 내부로 이어지는 신호를 찾았다.', '놈들의 둥지가 멀지 않다.'],
       defeat: ['구조물을 다 부수지 못했다. 거점은 다시 세워질 것이다.', '전력을 정비해 다시 투입한다.'],
     },
-    objective: { kind: 'destroy', structures: 3, distMin: 700, distMax: 1500, spawnKind: 'chaser' }, // [잠정]
+    objective: { kind: 'destroy', structures: 3, distMin: 700, distMax: 1500, spawnKind: 'chaser', structureHp: 900 }, // [잠정]
     timeLimit: 420, // [잠정]
     boss: { enabled: true, time: 300, profile: 'walker', trigger: 'lastStructure' }, // [잠정] 마지막 구조물 곁 (늦어도 5:00)
     linkers: { from: 60, interval: 25, pairs: 1 }, // [잠정] 구조물에 연결해 지킨다
@@ -489,17 +500,17 @@ export const CHAPTERS: readonly ChapterDef[] = [
     spawn: {
       // 08 3절: 물결과 숨 고르기 반복 [잠정]
       schedule: [
-        { from: 0, to: 30, rate: 0.8, weights: { chaser: 1 } },
-        { from: 30, to: 60, rate: 1.3, weights: { chaser: 3, runner: 1 } },
-        { from: 60, to: 75, rate: 0.5, weights: { brute: 1, chaser: 2 } }, // 연결체 첫 등장: 갑주 돌격체에 붙는다
-        { from: 75, to: 110, rate: 1.9, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.6 } }, // 첫 물결
-        { from: 110, to: 135, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
-        { from: 135, to: 180, rate: 1.9, weights: { chaser: 3, runner: 2, brute: 0.6, spitter: 0.8 } },
-        { from: 180, to: 210, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 1 } }, // 절정
-        { from: 210, to: 235, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
-        { from: 235, to: 290, rate: 2, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
-        { from: 290, to: 310, rate: 0.7, weights: { chaser: 3, runner: 1 } }, // 보행 포대 전 숨 고르기
-        { from: 310, to: 420, rate: 1.6, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+        { from: 0, to: 30, rate: 1.68, weights: { chaser: 1 } },
+        { from: 30, to: 60, rate: 2.73, weights: { chaser: 3, runner: 1, brute: 1, spitter: 1.2 } },
+        { from: 60, to: 75, rate: 1.05, weights: { chaser: 2, brute: 2, spitter: 1.2 } }, // 연결체 첫 등장: 갑주 돌격체에 붙는다
+        { from: 75, to: 110, rate: 3.99, arc: 1.8, weights: { chaser: 3, runner: 2, brute: 1.5, spitter: 1.8 } }, // 첫 물결
+        { from: 110, to: 135, rate: 1.47, weights: { chaser: 3, runner: 1, brute: 1, spitter: 1.2 } }, // 숨 고르기
+        { from: 135, to: 180, rate: 3.99, weights: { chaser: 3, runner: 2, brute: 1.6, spitter: 2 } },
+        { from: 180, to: 210, rate: 5.46, arc: 2, weights: { chaser: 3, runner: 2, brute: 1.8, spitter: 2.2 } }, // 절정
+        { from: 210, to: 235, rate: 1.47, weights: { chaser: 3, runner: 1, brute: 1, spitter: 1.2 } }, // 숨 고르기
+        { from: 235, to: 290, rate: 4.2, weights: { chaser: 3, runner: 2, brute: 2, spitter: 2.2 } },
+        { from: 290, to: 310, rate: 1.47, weights: { chaser: 3, runner: 1, brute: 1, spitter: 1.2 } }, // 보행 포대 전 숨 고르기
+        { from: 310, to: 420, rate: 3.36, weights: { chaser: 3, runner: 2, brute: 2, spitter: 2.2 } },
       ],
     },
     radio: [
@@ -735,6 +746,10 @@ export function validateChapter(c: ChapterDef, balance: Balance): string[] {
       pos('alarm.interval', o.alarm.interval);
       if (!Number.isInteger(o.alarm.count) || o.alarm.count < 0) errors.push(`${c.id}.alarm.count: 0 이상 정수가 아님`);
       if (!(o.alarm.kind in balance.enemies)) errors.push(`${c.id}.alarm.kind: 없는 적 ID ${o.alarm.kind}`);
+      if (o.hatch) {
+        for (const k of ['holdTime', 'holdRadius', 'wakeRadius'] as const) pos(`hatch.${k}`, o.hatch[k]);
+        for (const g of o.hatch.guards) if (!Number.isInteger(g.count) || g.count < 1) errors.push(`${c.id}.hatch.guards: 1 이상 정수가 아님`);
+      }
       if (o.consoles.length < 1) errors.push(`${c.id}.consoles: 하나 이상 필요`);
       if (!(o.leader.baseKind in balance.enemies)) errors.push(`${c.id}.leader.baseKind: 없는 적 ID ${o.leader.baseKind}`);
       if (!c.interior) errors.push(`${c.id}.interior: 비행체 돌입에는 실내 맵이 필요`);

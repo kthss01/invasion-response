@@ -96,7 +96,7 @@ await page.locator(`${card('second_heart')} .en-pick`).click();
 await shot('confirm');
 await page.keyboard.press('Enter');
 check('시작: 겔 20을 쓰고 대원이 강화 중', (await gel()) === 20 && (await soldier(id)).status === 'enhancing');
-check('남은 날 표시', (await page.locator(`${win} .en-job`).textContent()).includes('4일 남음'), await page.locator(`${win} .en-job`).textContent());
+check('남은 날 표시', (await page.locator(`${win} .en-job`).textContent()).includes('2일 남음'), await page.locator(`${win} .en-job`).textContent());
 check('초점이 창 안에 있다', await page.evaluate((sel) => document.querySelector(sel).contains(document.activeElement), win));
 await shot('working');
 await page.locator(`${win} .en-cancel`).click();
@@ -113,7 +113,7 @@ await shot('small');
 await page.setViewportSize({ width: 1366, height: 768 });
 await page.keyboard.press('Escape');
 check('Esc → 병영, 강화 버튼에 초점', (await page.evaluate(() => document.activeElement?.className ?? '')).includes('open-enhance'));
-check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 4일'));
+check('명단에 남은 날', (await page.locator(`.soldier-row[data-soldier="${id}"]`).textContent()).includes('강화 중 · 2일'));
 await page.reload({ waitUntil: 'load' });
 await boot();
 const saved = await page.evaluate(() => {

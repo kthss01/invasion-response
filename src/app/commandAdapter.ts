@@ -4,6 +4,7 @@
 // - 감시 진행은 메타 passHours 로 흐른다. 자정마다 하루 진행(연구·공사·개량·공중전·전략층), 미션 시한은 그 시각에 끝난다.
 //   사건이 있으면 그 시각(자정 또는 시한)에서 멈추고 사건 카드
 // - 지역이 없는 옛 접촉·작전(저장 형식 6 이전)만 ID 해시·본부 지역으로 놓는다.
+import { wingSeatViews } from '../presentation/hangar/model';
 import { withCellText } from '../content/cellText';
 import { itemName } from '../content/content';
 import { missionIntel } from '../presentation/base/missionIntel';
@@ -12,16 +13,19 @@ import { CAMPAIGN_START_HOUR, findResearch } from '../content/research';
 import { facilityDef } from '../content/facilities';
 import { findFoundryProject } from '../content/foundry';
 import { STORY_MISSIONS, findRegionByName } from '../content/missions';
-import { HULLS } from '../content/aircraft';
 import { UFOS } from '../content/airWaves';
 import { STRATEGY_REGIONS, findStrategyRegion } from '../content/strategy';
 import { withJosa } from '../core/josa';
 import { deliver, type NewsItem } from './alertDesk';
+import { addFinished, finishedBetween, progressView } from './progressBoard';
+import type { FinishedItem, ProgressItem, ProgressKind } from '../presentation/progress/model';
 import { hqView, type HqBriefing } from './hqSummary';
 import { STORY_BRIEFS, SPEAKERS } from '../content/commandLines';
 import { incidentAlertParts, incidentLaterParts, incidentResultParts, contactMissText, eventNews, reportFirst, reportStory, researchPicks, researchStatusText, voiceFor, withVoice } from './campaignNews';
 import {
   activeContacts,
+  openedWingSlot,
+  wingGaps,
   campaignFunds,
   campaignLost,
   councilRequestViews,
@@ -31,7 +35,6 @@ import {
   type StrategyEvent,
   type IncidentResult,
   nextIncidentHour,
-  listFoundry,
   metUfoClasses,
   missionGains,
   missionResourceHints,
@@ -39,7 +42,6 @@ import {
   pilotOf,
   readyInterceptors,
   resourceShortages,
-  listResearch,
   nowHour,
   passHours,
   pendingAbilityRanks,
@@ -47,6 +49,7 @@ import {
   type AirDebrief,
   enhanceResultText,
   type EnhanceJob,
+  type RushDone,
   type CampaignState,
   type MissionDebrief,
   type UfoContactState,
@@ -68,6 +71,7 @@ import {
   type MissionPinView,
   type NewsView,
   type RegionId,
+  type ScheduledKind,
   type ScheduledView,
   type ShortcutId,
   type ShortcutView,
@@ -113,11 +117,13 @@ export interface CommandClock {
   alerts: AlertView[];
   /** 시간을 멈추지 않는 소식 (새것부터, 결정 74) */
   news: NewsItem[];
+  /** 막 끝난 일 (새것부터, 결정 118). 지구본의 진행 띠와 진행 상황 화면이 보인다 */
+  finished: FinishedItem[];
   nextAlertId: number;
 }
 
 export function createCommandClock(): CommandClock {
-  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], news: [], nextAlertId: 1 };
+  return { hourOfDay: START_HOUR_OF_DAY, carry: 0, running: false, alerts: [], news: [], finished: [], nextAlertId: 1 };
 }
 
 /** 사건 카드 행동 → 기지 화면 탭 */
@@ -158,52 +164,38 @@ function rewardTexts(m: MissionOffer): string[] {
   ];
 }
 
-function scheduled(c: CampaignState, hourOfDay: number): ScheduledView[] {
+/** 진행 상황의 일 → '예정' 목록의 종류와 갈 시설 */
+const SCHEDULED_AS: Partial<Record<ProgressKind, { kind: ScheduledKind; go?: ShortcutId; suffix?: string }>> = {
+  research: { kind: 'research', go: 'lab' },
+  foundry: { kind: 'manufacture', go: 'engineering' },
+  satellite: { kind: 'manufacture', go: 'engineering' },
+  interceptor: { kind: 'manufacture', go: 'hangar', suffix: ' 제작' },
+  build: { kind: 'facility', go: 'build', suffix: ' 건설' },
+  repair: { kind: 'facility', go: 'build', suffix: ' 수리' },
+  dig: { kind: 'excavation', go: 'build', suffix: ' 굴착' },
+  orbit: { kind: 'satellite', suffix: ' 위성 궤도 진입' },
+  craft: { kind: 'repair', go: 'hangar', suffix: ' 정비' },
+  enhance: { kind: 'recruit', go: 'barracks' },
+  recruit: { kind: 'recruit', go: 'barracks' },
+};
+
+/** 왼쪽 '예정' 목록: 진행 상황(progressBoard)의 일 가운데 날로 끝나는 것 + 월간 보고. 부상과 파일럿 휴식은 진행 상황 화면이 보인다 */
+function scheduled(items: readonly ProgressItem[], c: CampaignState): ScheduledView[] {
   const out: ScheduledView[] = [];
-  const hours = (days: number): number => Math.max(0, days * HOURS_PER_DAY - hourOfDay);
-  const done = (days: number, daysLeft: number): number => (days > 0 ? Math.min(1, Math.max(0, 1 - daysLeft / days)) : 0);
-  const research = listResearch(c);
-  const queued = research.filter((r) => r.status === 'queued').length;
-  for (const r of research) {
-    if (r.status !== 'active') continue;
-    const idle = r.daysLeft === null;
+  for (const i of items) {
+    const as = SCHEDULED_AS[i.kind];
+    if (!as) continue;
     out.push({
-      id: `research-${r.def.id}`,
-      kind: 'research',
-      label: r.def.name,
-      hoursLeft: idle ? null : hours(r.daysLeft!),
-      frac: r.required > 0 ? Math.min(1, r.progress / r.required) : 0,
-      ...(idle ? { note: '연구 인력 없음' } : queued > 0 ? { note: `대기열 ${queued}` } : {}),
-      go: 'lab',
+      id: i.id,
+      kind: as.kind,
+      label: `${i.label}${as.suffix ?? ''}`,
+      hoursLeft: i.hoursLeft,
+      ...(i.frac !== null ? { frac: i.frac } : {}),
+      ...(i.note ? { note: i.note } : {}),
+      ...(as.go ? { go: as.go } : {}),
     });
   }
-  for (const f of listFoundry(c)) {
-    if (f.status !== 'active') continue;
-    const left = f.daysLeft ?? f.days;
-    out.push({ id: `foundry-${f.def.id}`, kind: 'manufacture', label: f.def.name, hoursLeft: f.paused ? null : hours(left), frac: done(f.days, left), ...(f.paused ? { note: '공방 없음' } : {}), go: 'engineering' });
-  }
-  for (const j of c.base.jobs) {
-    const what = j.facility ? facilityDef(j.facility).name : '시설';
-    const label = j.kind === 'excavate' ? `지하 ${j.floor}층 ${j.col + 1}열 굴착` : `${what} ${j.kind === 'repair' ? '수리' : '건설'}`;
-    out.push({
-      id: `job-${j.id}`,
-      kind: j.kind === 'excavate' ? 'excavation' : 'facility',
-      label,
-      hoursLeft: j.active ? hours(j.daysLeft) : null,
-      frac: j.active ? done(j.days, j.daysLeft) : 0,
-      ...(j.active ? {} : { note: '대기' }),
-      go: 'build',
-    });
-  }
-  // 전략층: 위성 제작·궤도 진입, 월간 보고
-  for (const o of c.strategy.satelliteOrders) out.push({ id: `sat-order-${o.id}`, kind: 'manufacture', label: `정찰 위성 ×${o.quantity}`, hoursLeft: hours(o.daysLeft), frac: done(o.days, o.daysLeft), go: 'engineering' });
-  for (const o of c.interceptorOrders ?? []) out.push({ id: `icpt-order-${o.id}`, kind: 'manufacture', label: `${HULLS[o.hullType]?.name ?? o.hullType} 제작`, hoursLeft: hours(o.daysLeft), go: 'hangar' });
-  for (const r of c.strategy.regions) {
-    if (r.satellite === 'launching' && !r.left && r.onlineDay !== undefined) {
-      out.push({ id: `sat-${r.id}`, kind: 'satellite', label: `${regionName(r.id)} 위성 궤도 진입`, hoursLeft: hours(r.onlineDay - c.day) });
-    }
-  }
-  out.push({ id: 'report', kind: 'report', label: '월간 협약 보고', hoursLeft: hours(30 - (c.day % 30)) });
+  out.push({ id: 'report', kind: 'report', label: '월간 협약 보고', hoursLeft: Math.max(0, (30 - (c.day % 30)) * HOURS_PER_DAY - c.hour) });
   return out.sort((a, b) => (a.hoursLeft ?? Infinity) - (b.hoursLeft ?? Infinity) || 0);
 }
 
@@ -246,7 +238,7 @@ function storyChapter(m: CampaignState['missions'][number]): number | undefined 
  */
 function missionPinRegion(c: CampaignState, m: CampaignState['missions'][number]): RegionId {
   if (m.regionId) return m.regionId;
-  if (m.origin === 'crash' || m.origin === 'debris') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
+  if (m.origin === 'crash' || m.origin === 'debris' || m.origin === 'grounded') return STRATEGY_REGIONS[hashOf(m.id) % STRATEGY_REGIONS.length].id;
   if (m.story) {
     const plan = assignStoryRegions(c.seed, c.strategy.hqRegion, STRATEGY_REGIONS, STORY_MISSIONS.length);
     return plan[(storyChapter(m) ?? 1) - 1] ?? c.strategy.hqRegion;
@@ -362,7 +354,7 @@ export function pruneAlerts(c: CampaignState, clock: CommandClock): void {
 }
 
 /** 작전(또는 납치 묶음) 하나가 걸린 카드 종류. 그 작전이 사라지면 카드도 지운다 */
-const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite', 'debrisSite']);
+const MISSION_CARDS: ReadonlySet<AlertView['type']> = new Set(['abduction', 'terror', 'councilMission', 'ufoLanded', 'resourceMission', 'rescueMission', 'storyMission', 'crashSite', 'debrisSite', 'landingSite']);
 
 /** 기체별 귀환 문구 (순수 함수, 테스트용): 편대면 처치와 모선 피해 몫도 붙인다 (결정 56) */
 export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
@@ -375,16 +367,23 @@ export function craftDebriefLines(d: Pick<AirDebrief, 'craft'>): string[] {
   return lines;
 }
 
+/** 격추한 비행체의 지상 상황 카드: 추락, 공중 폭파(미사일), 불시착 */
+const AIR_SITE_CARD = {
+  crash: { type: 'crashSite', title: '비행체 격추 — 추락지 확인', text: '회수 작전을 작전실에서 고를 수 있다.' },
+  debris: { type: 'debrisSite', title: '비행체 공중 폭파 — 잔해 지대 확인', text: '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' },
+  grounded: { type: 'landingSite', title: '비행체 불시착 — 승무원 생존', text: '거의 온전하게 내려앉았다. 출입구를 열고 들어가 좁은 선체 안에서 싸운다. 추락지보다 합금이 많고 부품이 온전하다.' },
+} as const;
+
 /** 공중전 결과 → 사건 카드 */
 export function airResultAlert(clock: CommandClock, d: AirDebrief): AlertView {
   const id = `alert-${clock.nextAlertId++}`;
   if (d.crashMission) {
-    const debris = d.crashMission.origin === 'debris'; // 미사일로 끝내 공중에서 폭파했다
+    const site = AIR_SITE_CARD[d.crashMission.origin === 'debris' || d.crashMission.origin === 'grounded' ? d.crashMission.origin : 'crash'];
     return {
       id,
-      type: debris ? 'debrisSite' : 'crashSite',
-      title: debris ? '비행체 공중 폭파 — 잔해 지대 확인' : '비행체 격추 — 추락지 확인',
-      body: [d.crashMission.title, debris ? '흩어진 조각을 거두는 작전을 작전실에서 고를 수 있다. 추락지보다 합금은 많고 부품은 적다.' : '회수 작전을 작전실에서 고를 수 있다.', ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
+      type: site.type,
+      title: site.title,
+      body: [d.crashMission.title, site.text, ...craftDebriefLines(d), ...(d.pilots ?? []).map(pilotDebriefText)],
       targetId: d.crashMission.id,
       ...(d.crashMission.regionId ? { regionId: d.crashMission.regionId } : {}),
       airOutcome: d.outcome, // 결정 88: 지구본이 격추·귀환을 먼저 보여 준다
@@ -423,6 +422,7 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     ...lonLatToMap(r.lon, r.lat),
   }));
   const shortages = resourceShortages(c);
+  const progress = progressView(c, clock.finished);
   const missions: MissionPinView[] = c.missions.map((m) => {
     const pin: MissionPinView = {
       id: m.id,
@@ -461,13 +461,15 @@ export function campaignToCommandVm(c: CampaignState, clock: CommandClock, brief
     missions,
     alerts: clock.alerts.map((a) => alertView(c, a)),
     news: clock.news.map((n) => newsView(n)),
-    scheduled: scheduled(c, c.hour),
+    scheduled: scheduled(progress.items, c),
+    progress,
     hq: hqView(c, briefing, shortages),
     orgName: '방위 협약 직속 대응 본부 [가칭]',
     baseName: '전진 작전 기지',
     hqRegionId: s.hqRegion,
     alienStageMax: 8,
     shortcuts: shortcuts(c),
+    ...(clock.alerts.some((a) => a.type === 'wingSlotOpen') ? { wingSeats: wingSeatViews(c) } : {}),
     report: s.lastReport ? reportView(s.lastReport) : null,
   };
 }
@@ -762,7 +764,7 @@ export function dayAlerts(
       title: '개량 완료',
       body: [project?.name ?? fid, project ? withCellText(project).description : '', '효과가 다음 작전부터 적용된다.'].filter((t) => t !== ''),
       voice: voiceFor('foundryDone', fid),
-      pics: [`item:foundry:${fid}`],
+      pics: [`item:${fid}`],
       actions: [
         { id: 'openEngineering', label: '정비소로' },
         { id: 'dismiss', label: '확인' },
@@ -819,7 +821,7 @@ export function dayAlerts(
         id: id(),
         type: 'excavationDone',
         title: '굴착 완료',
-        body: [`지하 ${e.floor + 1}층 칸을 쓸 수 있다.`],
+        body: [`지하 ${e.floor}층 칸을 쓸 수 있다.`],
         actions: [
           { id: 'openBase', label: '기지 건설로' },
           { id: 'dismiss', label: '확인' },
@@ -855,6 +857,25 @@ export function newStoryAlerts(clock: CommandClock, before: CampaignState, after
         actions: missionActions(m.id),
       });
     });
+}
+
+/** 편대 자리가 새로 열렸을 때의 카드 (19 문서 8절). 누르면 격납고의 편대 짜기로 간다. 열리지 않았으면 빈 목록 */
+export function wingAlerts(clock: CommandClock, before: CampaignState, after: CampaignState): AlertView[] {
+  const n = openedWingSlot(before, after);
+  if (n === null) return [];
+  const gap = wingGaps(after)[0];
+  return [
+    withVoice({
+      id: `alert-${clock.nextAlertId++}`,
+      type: 'wingSlotOpen' as const,
+      title: `편대 자리가 열렸다 — 이제 ${n}기까지`,
+      body: [n === 2 ? '첫 모선을 격추했다. 다음 요격부터 동료 한 기가 함께 난다.' : '비행체 기술 분석을 마쳤다. 다음 요격부터 세 기가 함께 난다.', ...(gap ? [`${gap.text}. ${gap.fix}.`] : ['앞에 설 기체와 동료를 격납고에서 미리 정해 둔다.'])],
+      actions: [
+        { id: 'openHangar', label: '편대 짜러 가기' },
+        { id: 'dismiss', label: '나중에' },
+      ],
+    }),
+  ];
 }
 
 /** 월말 평가 며칠 전에 이탈 위험을 알리는가 [잠정] */
@@ -899,6 +920,11 @@ export function panicWarningAlerts(clock: CommandClock, before: CampaignState, a
       ],
     }),
   ];
+}
+
+/** 서둘러 끝낸 일의 보고 (결정 118): 시간이 흘러 끝난 것과 같은 카드·소식으로 올린다 */
+export function rushAlerts(clock: CommandClock, before: CampaignState, after: CampaignState, done: RushDone): AlertView[] {
+  return [...strategyAlerts(clock, after, done.strategyEvents), ...dayAlerts(clock, done, after), ...craftAlerts(clock, before, after), ...newStoryAlerts(clock, before, after)];
 }
 
 /** 시간이 흐른 뒤 요격기 쪽 카드: 정비 완료·새 기체 도착 */
@@ -948,6 +974,7 @@ export function returnAlerts(clock: CommandClock, before: CampaignState, after: 
   out.push(
     ...strategyAlerts(clock, after, d.strategyEvents),
     ...dayAlerts(clock, { completed: d.researchCompleted, foundryCompleted: d.foundryCompleted, enhanceCompleted: d.enhanceCompleted, recruitsArrived: d.recruitsArrived, baseEvents: d.baseEvents }, after),
+    ...wingAlerts(clock, before, after),
     ...craftAlerts(clock, before, after),
     ...d.newContacts.map((k) => contactAlert(clock, after, k)),
     // 실패·철수로 다시 목록에 오른 같은 스토리 작전은 새 소식이 아니다
@@ -983,9 +1010,11 @@ export function advanceCommand(c: CampaignState, clock: CommandClock, hours: num
     const prev = campaign;
     campaign = r.campaign;
     daysPassed += r.daysPassed;
+    clock.finished = addFinished(clock.finished, finishedBetween(prev, campaign));
     const alerts = [
       ...strategyAlerts(clock, campaign, r.strategyEvents),
       ...dayAlerts(clock, r, campaign),
+      ...wingAlerts(clock, prev, campaign),
       ...craftAlerts(clock, prev, campaign),
       ...r.newContacts.map((k) => contactAlert(clock, campaign, k)),
       ...newStoryAlerts(clock, prev, campaign),

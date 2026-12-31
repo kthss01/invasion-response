@@ -10,7 +10,7 @@ import {
   AIR_REPAIR_FOUNDRY_MUL,
   ALIEN_STAGE_MAX,
   CALLSIGNS,
-  CRASH_SITES,
+  CRASH_SITES, landingSite,
   DAYS_PER_MONTH,
   DEBRIS_FIELDS,
   STARTING_INTERCEPTORS,
@@ -162,7 +162,7 @@ export interface AirDebrief {
   /** 귀환한 기체의 정비 일수 (손실이면 0) */
   repairDays: number;
   lost: boolean;
-  /** 격추로 생긴 회수 미션: 추락지(origin 'crash') 또는 공중 폭파의 잔해 지대(origin 'debris') */
+  /** 격추로 생긴 회수 미션: 추락지(origin 'crash'), 불시착(origin 'grounded'), 공중 폭파의 잔해 지대(origin 'debris') */
   crashMission: MissionOffer | null;
   threatDelta: number;
   /** 기체별 결과, 출격 자리 순서 (한 대면 한 줄) */
@@ -259,16 +259,18 @@ function count(v: number): number {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 }
 
-/** 격추한 비행체의 회수 미션: 형체를 지킨 채 떨어졌으면 추락지, 공중에서 폭파했으면 잔해 지대 */
+/** 격추한 비행체의 지상 미션: 형체를 지킨 채 떨어졌으면 추락지 회수, 공중에서 폭파했으면 잔해 지대, 거의 온전하게 내려앉았으면 불시착 강습 */
 function wreckOffer(c: CampaignState, ufoClass: UfoClass, site: CrashSiteInfo): MissionOffer {
-  const def = site.breakup ? DEBRIS_FIELDS[ufoClass] : CRASH_SITES[ufoClass];
+  const def = site.breakup ? DEBRIS_FIELDS[ufoClass] : site.landing ? landingSite(ufoClass) : CRASH_SITES[ufoClass];
   const name = UFO_NAMES[ufoClass];
   const rng = nextRng(c);
   c.nextMissionSerial += 1;
   const serial = c.nextMissionSerial - 1;
   const wreck = site.breakup
     ? { id: `debris_${serial}`, origin: 'debris' as const, title: `잔해 지대 — ${name}`, region: '잔해 낙하 지대' }
-    : { id: `crash_${serial}`, origin: 'crash' as const, title: `추락지 회수 — ${name}`, region: '추락 지점', salvageFrac: Math.max(0, Math.min(1, site.salvageFrac)) };
+    : site.landing
+      ? { id: `landing_${serial}`, origin: 'grounded' as const, title: `불시착 강습 — ${name}`, region: '불시착 지점', salvageFrac: Math.max(0, Math.min(1, site.salvageFrac)) }
+      : { id: `crash_${serial}`, origin: 'crash' as const, title: `추락지 회수 — ${name}`, region: '추락 지점', salvageFrac: Math.max(0, Math.min(1, site.salvageFrac)) };
   return {
     ...wreck,
     kind: site.missionKind,
@@ -282,11 +284,11 @@ function wreckOffer(c: CampaignState, ufoClass: UfoClass, site: CrashSiteInfo): 
   };
 }
 
-/** 비행체 회수에 성공하면 받는 부품. 추락지·착륙지는 등급별 부품 × 보존 비율(내림), 잔해 지대는 표 그대로 */
+/** 비행체 회수에 성공하면 받는 부품. 추락지·착륙지·불시착은 등급별 부품 × 보존 비율(내림), 잔해 지대는 표 그대로 */
 export function crashSalvage(offer: MissionOffer): ResourceBag {
   if (!offer.ufoClass) return {};
   if (offer.origin === 'debris') return { ...DEBRIS_FIELDS[offer.ufoClass].parts };
-  if (offer.origin !== 'crash' && offer.origin !== 'landed') return {};
+  if (offer.origin !== 'crash' && offer.origin !== 'landed' && offer.origin !== 'grounded') return {};
   const frac = offer.salvageFrac ?? 0.5;
   const out: Record<string, number> = {};
   for (const [k, n] of Object.entries(CRASH_SITES[offer.ufoClass].parts)) {

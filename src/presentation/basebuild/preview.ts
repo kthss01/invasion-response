@@ -148,7 +148,7 @@ export function createMockBaseBuild(seed = 2026): BaseBuildViewModel {
   step(excavate(layout, ctx, 3, 2));
   step(excavate(layout, ctx, 3, 4));
   step(excavate(layout, ctx, 3, 1));
-  days(2);
+  days(1); // 통로와 굴착은 이틀이면 끝나므로 하루만 흘려 '공사 중'으로 남긴다
   return { layout, ctx };
 }
 

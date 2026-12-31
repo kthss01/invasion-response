@@ -94,12 +94,13 @@ export class TerrainGround {
     const seed = state ? state.seed : 7;
     const place = state ? placeForMission(state.launch.mission, seed) : 'suburb';
     const interior = state?.walls?.layout;
-    const key = `${interior ? `실내:${interior.cols}x${interior.rows}` : place}:${seed}`;
+    const ufoClass = state?.launch.mission.ufoClass;
+    const key = `${interior ? `실내:${interior.cols}x${interior.rows}` : `${place}/${ufoClass ?? ''}`}:${seed}`;
     if (key === this.key && interior === this.interior) return; // 크기와 시드가 같아도 다른 맵일 수 있다 (기지 방어전)
     this.key = key;
     this.interior = interior;
     this.place = place;
-    this.scene = interior ? new InteriorScene(seed, interior) : createScene(place, seed);
+    this.scene = interior ? new InteriorScene(seed, interior) : createScene(place, seed, ufoClass);
     this.free.push(...this.chunks.values());
     this.chunks.clear();
     this.fog = null;

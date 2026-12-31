@@ -243,6 +243,15 @@
 .sbx-soldier.cls-assault {
   border-left-color: #ff8a5a;
 }
+.sbx-soldier.cls-infantry {
+  border-left-color: #c8d46a;
+}
+.sbx-soldier.cls-rocketeer {
+  border-left-color: #ff8fb0;
+}
+.sbx-soldier.cls-engineer {
+  border-left-color: #c79bff;
+}
 .sbx-soldier.cls-heavy {
   border-left-color: #ffd166;
 }

@@ -12,6 +12,7 @@ import type { FacilityId } from '../../content/facilities';
 import { findResearch } from '../../content/research';
 import type { BaseBuildViewModel } from '../basebuild/model';
 import type { FoundryShortage, FoundryView } from '../../meta/foundry';
+import type { ProgressRush } from '../progress/model';
 import type { ResourceShortage } from '../../meta/shortages';
 import type { CampaignState } from '../../meta/types';
 import { canDeploy } from '../../meta/enhance';
@@ -214,6 +215,8 @@ export interface RescueRow {
   id: string;
   name: string;
   background: string;
+  /** 배경 id (content/rescue.ts 의 BACKGROUNDS). 초상의 옷차림을 고른다 */
+  backgroundId: string;
   region: string;
   aptitude: string;
   aptitudeText: string;
@@ -309,6 +312,8 @@ export interface BaseViewModel {
   researchQueueMax?: number;
   /** 개량 공방 과제 목록 (squad-meta listFoundry, 05 5.2 순서). 없으면 정비소에 공방 칸을 그리지 않는다 */
   foundry?: FoundryView[];
+  /** 서둘러 끝낼 수 있는 일의 값 (결정 118). 열쇠: `research:<id>`, `foundry:<id>`, `base:<작업 id>`, `satellite:<주문 id>` */
+  rush?: Readonly<Record<string, ProgressRush>>;
   /** 기갑병 개조와 기갑 작업대 (mechView.ts). 없거나 open 이 false 면 그리지 않는다 */
   mech?: MechBayView;
   /** 보유 기술자 총수 (totalEngineers) */
@@ -738,7 +743,7 @@ export interface ClassChoiceOption {
   classId: CombatClassId;
   /** 병과 특성 보정 한 줄. 예: "체력 +10 · 기동 +15" */
   trait: string;
-  /** 일병 고정 능력 (의무병은 의무 장비 + 야전 지휘 2개, 결정 45) */
+  /** 일병 고정 능력 (병과마다 하나, 19 문서 2.3) */
   abilities: AbilityView[];
   /** 쓸 수 있는 총기 이름 */
   guns: string[];

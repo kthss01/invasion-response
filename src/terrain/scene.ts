@@ -17,7 +17,7 @@ export interface Glow {
 /** 막힌 것처럼 보이는 물체의 자리 (회전 사각형). 낮은 것은 적 탄을 막는 엄폐물이 된다 (simulation/cover.ts, 결정 62) */
 export interface Solid {
   /** building 은 건물 전체 넓이, wall 은 그 외곽이나 담에서 실제로 남은 벽 토막 */
-  kind: 'wall' | 'building' | 'vehicle' | 'barrier' | 'sandbag' | 'log' | 'rock' | 'bale';
+  kind: 'wall' | 'building' | 'vehicle' | 'barrier' | 'sandbag' | 'log' | 'rock' | 'bale' | 'hull';
   /** 중심 좌표, 길이(angle 방향), 폭, 기울기(라디안) */
   x: number;
   y: number;

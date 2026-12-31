@@ -17,6 +17,9 @@ import { Rng } from '../core/rng';
 import { SpatialHash } from '../core/spatialHash';
 import type { AbilityHudState, ClassId, GunId, Loadout, RankIndex, RunLaunch, TargetPriority, WeaponTier } from '../squad/contract';
 import type { ClassFxEvent } from './abilities';
+import type { ActsField, Volley } from './classActs';
+import type { DroneEvent } from './medicDrones';
+import type { TurretEvent } from './turrets';
 import { resolveLaunch, resolveMissionBalance } from './launch';
 import { createObjectiveRng, createObjectiveState, type ObjectiveState, type RadioState } from './objectives';
 import { createCommand, type CommandEvent, type CommandRun } from './commandOrder';
@@ -35,11 +38,14 @@ import { createPsiRun, type EnemyPsi, type PsiEvent, type PsiRun, type SoldierPs
 import type { BossReliefState } from './bossRelief';
 import { applySquadPlan, createShift, shiftEnabled, type ShiftRun } from './shift';
 import { openingBudget, shiftBalance } from './shiftHorde';
+import type { FieldSupplyEvent } from './fieldSupply';
 import type { ComboId, TacticId } from '../content/survivorShift';
 import { createMechFx, type MechEvent, type MechFx, type MechState } from './mech';
 import { startShields, type CellEvent, type SoldierCells } from './healthCells';
-import type { BroodMist, GearEvent, Plate, SoldierGear } from './gear';
+import type { BroodMist, GearEvent, Plate, SoldierGear, Thrust } from './gear';
+import type { ShieldEvent } from './shield';
 import { createBystanders, type BystanderRun } from './bystanders';
+import { wreckSite, type WreckSite } from '../terrain/wreck';
 import { createWalls, resolveInterior, type WallsState } from './walls';
 
 /** 시뮬레이션 단계. 일시정지는 앱 계층에서 스텝을 멈추는 방식으로 처리한다. */
@@ -170,20 +176,8 @@ export interface Soldier {
   fx: SoldierFx;
   /** 갈래 전문화 (content/lineMastery.ts, 18 문서 1.2). 한 갈래를 4개 이상 고른 대원에게만 있다 */
   mastery?: SoldierMastery;
-  /** 돌입으로 대형 자리에서 뛰쳐나가 있다 (abilities.ts, 18 문서 1.1). 제자리에 있으면 없다 */
-  lunge?: Lunge;
   /** 기갑병 슈트 상태 (mech.ts). 기갑병이 아니면 없다 */
   mech?: MechState;
-}
-
-/** 돌입: 대원은 대형 자리 + 방향 × 거리를 따라간다 (squad.ts updateSquadMovement) */
-export interface Lunge {
-  dirX: number;
-  dirY: number;
-  /** 뛰쳐나간 거리. 적의 코앞, 벽과 엄폐물 앞에서 멈추므로 0 일 수 있다 */
-  dist: number;
-  /** 제자리로 돌아오는 남은 시간(초). 0 이면 아직 나가 있다 */
-  back: number;
 }
 
 /** 발동형 능력 내부 상태 (표시는 abilityStates 를 본다) */
@@ -200,17 +194,34 @@ export interface SoldierFx {
   smokeUses: number;
   /** 생명선: 쓰러진 동안 회복으로 찬 HP */
   downedHeal: number;
-  /** 광란 돌격 (결정 54): 이번 돌입에서 늘린 시간 */
-  frenzyExtra?: number;
   /** 가속 사격 (결정 54): 쉬지 않고 쏜 정도 0~1 */
   sustain?: number;
   /** 탄막 (18 문서 1.1): 훑는 부채꼴의 가운데 방향(rad). 지금 총구가 향하는 곳은 abilities.ts sweepAngle */
   sweep?: number;
   /** 정밀 사수 (18 문서 1.1): 준비된 채로 값진 표적을 기다린 시간(초) */
   marksmanWait?: number;
+  // ─── 19 문서 2.3절 (classActs.ts, turrets.ts) ───
+  /** 고르지 않았지만 다른 능력이 함께 준 능력 (classes.ts withGranted) */
+  granted?: readonly string[];
+  /** 잇달아 쏘는 중인 사격 */
+  volleys?: Volley[];
+  /** 집중 사격을 하던 중인가, 이번에 늘린 시간 */
+  focusOn?: boolean;
+  focusExtra?: number;
+  /** 광란 사격: 최근 처치 시각 */
+  killTimes?: number[];
+  /** 탄띠 급탄: 다음 장전은 정말로 하는 차례인가 */
+  beltUsed?: boolean;
+  /** 고폭탄 띠: 쏜 탄 수 */
+  heCount?: number;
+  /** 사선 엄호: 지키는 동료 index */
+  coverAlly?: number;
+  /** 어깨 포탑: 다음 발까지, 지뢰밭: 마지막으로 지뢰를 떨군 자리 */
+  shoulder?: number;
+  mineAt?: { x: number; y: number };
 }
 
-/** 중화기병 로켓 능력 효과 (부식·충격·불길) */
+/** 로켓병의 로켓 능력 효과 (부식·충격·불길) */
 export interface RocketFx {
   corrode: boolean;
   push: number;
@@ -232,6 +243,9 @@ export interface SmokeZone {
   reduction: number;
   /** 은폐 연막탄: 무리가 분대를 놓친다 (crowdControl.ts). 능력으로 까는 연막에는 없다 */
   conceal?: true;
+  /** 은폐 연막탄의 결과 표시: 던진 대원과 분대를 놓친 적 수 */
+  owner?: number;
+  got?: number;
 }
 
 /** 화력 폭풍 불길 (주기마다 반경 안 적에게 피해) */
@@ -249,12 +263,8 @@ export interface FireZone {
 
 /** 분대 전체에 걸리는 능력 효과 */
 export interface SquadFx {
-  /** 보호 장막: 분대가 피해를 받지 않는 남은 시간 */
-  shelterLeft: number;
   /** 전투 처치: 분대 이동·연사 가속 남은 시간 */
   careLeft: number;
-  /** 사기 진작 남은 시간 (12.10) */
-  moraleLeft: number;
   /** 이동 장비(반응 촉진제·추진 보조 장치)의 남은 시간과 분대 이동 배율 */
   hasteLeft: number;
   hasteMul: number;
@@ -265,6 +275,8 @@ export interface SquadFx {
   /** 전개 장갑판과 번식 억제제 구름 (gear.ts). 처음 쓸 때 만든다 */
   plates?: Plate[];
   mists?: BroodMist[];
+  /** 추진 보조 장치로 분대가 튀어 나가는 중 (gear.ts) */
+  thrust?: Thrust;
 }
 
 /** 적에게 걸린 능력 효과 (처음 걸릴 때 만든다) */
@@ -278,11 +290,13 @@ export interface EnemyFx {
   corrodeLeft: number;
   /** 표적 지정 남은 시간 */
   markLeft: number;
-  /** 표적 공유 남은 시간 (의무병, 12.10) */
-  shareLeft?: number;
+  /** 조명탄의 빛 안 (느려진다. 피해를 더 받는 것은 scanLeft) */
+  litLeft?: number;
+  /** 발 묶기: 기관총에 맞은 횟수 */
+  lockHits?: number;
   /** 경직탄 정지 남은 시간 (저격, 결정 54). 표시층이 멈춘 적 표시에 쓴다 */
   stunLeft?: number;
-  /** 탄막 조준 봉쇄 남은 시간 (중화기, 결정 54). 원거리 적이 조준하지 못한다 */
+  /** 제압 사격의 조준 봉쇄 남은 시간 (기관총병). 원거리 적이 조준하지 못한다 */
   jamLeft?: number;
   /** 폭발에 밀려나는 남은 시간과 남은 거리 (결정 94, crowdControl.ts) */
   pushLeft?: number;
@@ -304,12 +318,10 @@ export interface EnemyFx {
   mistLeft?: number;
   /** 새 스킬에 다시 멈추지 않는 남은 시간 (crowdControl.ts stunEnemy) */
   stunRest?: number;
-  /** 분대 스킬 "긴급 냉각"에 얼어붙은 남은 시간: 피해를 더 받는다 (멈춤은 stunLeft) */
-  frostLeft?: number;
 }
 
-/** 전술 폭발의 출처 (표시와 소리용): 연쇄 폭발, 포탄, 지뢰, 미사일, 덫, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */
-export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'drill' | 'squadShell' | 'squadMine';
+/** 전술 폭발의 출처 (표시와 소리용): 지뢰의 이어 터짐, 포탄, 지뢰, 미사일, 미끼, 소이탄, 건십 드론의 탄, 폭격 요청, 합동 사격, 분대 고유 스킬의 포탄과 지뢰 */
+export type TacticBlastSource = 'chain' | 'shell' | 'mine' | 'missile' | 'well' | 'fire' | 'droneShell' | 'bomb' | 'drill' | 'squadShell' | 'squadMine';
 
 export type BossMode = 'chase' | 'telegraph' | 'dash';
 
@@ -463,6 +475,14 @@ export interface ExplodeSpec {
   rocket?: RocketFx;
   push?: number;
   flash?: true;
+  /** 확산탄: 작은 탄 넷으로 갈라져 다시 터진다. 값은 작은 탄 하나의 피해 */
+  cluster?: number;
+  /** 이중 탄두: delay 초 뒤 같은 자리에서 피해 × mul 로 한 번 더 */
+  again?: { delay: number; mul: number };
+  /** 섬광이 멈추는 시간(초). 없으면 balance 값 */
+  stopSec?: number;
+  /** 던진 소형 장비: 터진 뒤 결과(itemResult)를 알린다 */
+  itemId?: string;
 }
 
 /** 아군 탄 종류 (표시 구분용) */
@@ -506,6 +526,14 @@ export interface Projectile {
   falloff?: number;
   /** 맞은 적 감속 (기관총 제압, 12.8) */
   hitSlow?: { sec: number; mul: number };
+  /** 맞은 적을 밀어내는 산탄 (펌프 산탄총) */
+  hitPush?: { push: number; radius: number };
+  /** 쫓아가는 미사일 (classActs.ts steer): 표적 id, 초당 도는 각도(rad), 쏠 수 있는 거리. 표적이 아닌 적은 지나친다 */
+  homing?: { id: number; turn: number; range: number };
+  /** 고폭탄 띠: 맞은 자리에서 작게 터진다 */
+  he?: true;
+  /** 표시용: 유도탄, 벌집·포탑 로켓, 유탄, 파편, 철갑탄 */
+  act?: 'guided' | 'swarm' | 'shell' | 'shard' | 'ap';
   /** 뱀서 전환: 쓰러뜨린 무리를 지나간 횟수 (shiftHorde.ts) */
   passed?: number;
   /** 보스를 겨눈 탄 (결정 98): 무리를 다치게 하며 지나간다. 값은 지나간 산 무리의 수 */
@@ -592,6 +620,9 @@ export type GameEvent =
   | { type: 'geneTriggered'; index: number; geneId: string; x: number; y: number }
   | CellEvent // 체력 칸 (healthCells.ts)
   | GearEvent // 소형 장비 (gear.ts)
+  | TurretEvent // 기술병의 설치물 (turrets.ts)
+  | DroneEvent // 의무병의 드론 (medicDrones.ts)
+  | ShieldEvent // 들고 서는 방패 (shield.ts)
   /**
    * 적 피격. id = Enemy.id (fx 가 적별로 피해 숫자를 합친다), kind = 표시 외형, stableId = 03 안정 ID(원거리·역할 포함),
    * elite = 정예, shielded = 피해가 전부 보호막(정예 보호막·흰빛 막)에 막혔다 (amount 0 일 수 있다).
@@ -679,6 +710,8 @@ export type GameEvent =
   /** 구조 목표: 시민 발견(따라오기 시작)·사망 / 파괴 목표: 구조물 파괴 */
   | { type: 'civilianFound'; x: number; y: number }
   | { type: 'civilianLost'; x: number; y: number; alive: number }
+  /** 따라오던 시민이 맞았다 (civilians.ts). hp = 남은 칸 */
+  | { type: 'civilianHurt'; x: number; y: number; hp: number }
   /** 번식체가 시민을 숙주로 바꿈 / 숙주가 터져 유충이 나옴 (infestation.ts) */
   | { type: 'civilianInfected'; id: number; x: number; y: number }
   | { type: 'hostHatched'; id: number; x: number; y: number; larvae: number }
@@ -712,6 +745,8 @@ export type GameEvent =
   | { type: 'deviceLost'; x: number; y: number; name: string; key: boolean }
   /** 비행체 돌입: 제어반을 끔(남은 수) / 조종실에 지휘 개체 등장 / 자리를 떠나 싸우기 시작 / 처치 */
   | { type: 'consoleCut'; x: number; y: number; remaining: number }
+  /** 불시착한 비행체: 바깥 출입구를 엶 */
+  | { type: 'hatchOpened'; x: number; y: number }
   | { type: 'leaderSpawned'; x: number; y: number }
   | { type: 'leaderEngaged'; x: number; y: number }
   | { type: 'leaderDown'; x: number; y: number }
@@ -750,12 +785,16 @@ export type GameEvent =
   | { type: 'tacticPicked'; id: TacticId; rank: number }
   /** 연쇄 폭발이 터짐 / 전장 응급 회복 (amount = 분대가 실제로 회복한 HP 합). 충격파는 기존 'pulse', 드론은 weapons.ts orbitBladePositions */
   | { type: 'tacticBlast'; x: number; y: number; radius: number; src: TacticBlastSource }
-  /** 광역 전술 (결정 100, shiftTactics.ts): 광선 (x, y → x2, y2), 옮겨 붙은 번개 (points = x, y 를 차례로), 포격·미사일·덫을 쏘아 올림(불줄기는 한 바퀴마다), 조합이 켜짐 */
-  | { type: 'tacticBeam'; x: number; y: number; x2: number; y2: number; width: number }
-  | { type: 'tacticArc'; points: number[] }
+  /** 지원 화기 (shiftTactics.ts): 저격 (x, y → x2, y2, 표적은 tx, ty), 지향성 폭약의 부채꼴 (half = 반각, π 면 한 바퀴), 기총 소사 한 줄 (delay 초 뒤 (x, y)에서 시작해 sec 초 동안 훑는다), 드론의 한 발 */
+  | { type: 'tacticBeam'; x: number; y: number; x2: number; y2: number; width: number; tx: number; ty: number }
+  | { type: 'tacticFan'; x: number; y: number; angle: number; half: number; length: number }
+  | { type: 'tacticStrafe'; x: number; y: number; dirX: number; dirY: number; length: number; width: number; delay: number; sec: number }
+  | { type: 'droneShot'; x: number; y: number; x2: number; y2: number; drone: number }
+  /** 포격·미사일·소이탄을 쏘아 올림(분대 자리), 미끼·연막이 놓임(그 자리), 지원 화기가 진화함 */
   | { type: 'tacticLaunch'; id: TacticId; x: number; y: number }
   | { type: 'tacticCombo'; id: ComboId; x: number; y: number }
-  | { type: 'tacticHeal'; x: number; y: number; amount: number };
+  | { type: 'tacticHeal'; x: number; y: number; amount: number }
+  | FieldSupplyEvent; // 맵에서 줍는 물건 (fieldSupply.ts)
 
 /**
  * 테스트 모드(결정 40) 보조 기능. 테스트 모드 런에서만 넣는다. 캠페인·예전 흐름 런에는 없어서 기존 동작·결정성이 그대로다.
@@ -816,6 +855,8 @@ export interface RunState {
   cover: CoverField | null;
   /** 실내 맵의 벽·문·길 (결정 61). null 이면 벽 없는 평소 작전 */
   walls: WallsState | null;
+  /** 비행체가 떨어진 야외 전장의 자리 (19 문서 12절). 그 밖의 작전은 null */
+  wreck: WreckSite | null;
   gems: XpGem[];
   weaponLevels: Record<WeaponId, number>; // 0 = 미보유
   weaponTimers: Record<WeaponId, number>; // 다음 발동까지 남은 시간
@@ -855,6 +896,8 @@ export interface RunState {
   commandLeader: number;
   /** 지휘 명령과 승계 (RunLaunch.commandOrders 를 켜고 분대장이 있는 런에만, commandOrder.ts) */
   command?: CommandRun;
+  /** 병과 능력이 놓은 것과 늦게 터지는 것 (classActs.ts). 처음 쓸 때 만든다 */
+  acts?: ActsField;
   /** 분대 고유 스킬 (RunLaunch.squadPlan 이 있고 뱀서 전환을 켠 런에만, squadSkill.ts) */
   squadSkill?: SquadSkillRun;
   /** 분대 전체 능력 효과 (보호 장막·전투 처치·연막·불길) */
@@ -917,12 +960,13 @@ export function createRunState(
   const objectiveRng = createObjectiveRng(seed);
   const interior = resolveInterior(run, chapter, seed);
   const cover = interior ? new CoverField({ obstacles: () => interior.covers }) : createCover(run.mission, seed);
+  const wreck = interior ? null : wreckSite(run.mission, seed);
   const state: RunState = {
     balance,
     rng: new Rng(seed),
     seed,
     chapter,
-    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense, interior),
+    objective: createObjectiveState(chapter, balance, objectiveRng, (x0, y0, x1, y1) => cover.scene.obstacles(x0, y0, x1, y1), run.defense, interior, wreck),
     objectiveRng,
     aimRng: new Rng((seed ^ AIM_SEED_SALT) >>> 0),
     lootRng: createLootRng(seed),
@@ -950,6 +994,7 @@ export function createRunState(
     enemyShots: [],
     cover,
     walls: interior ? createWalls(interior) : null,
+    wreck,
     gems: [],
     weaponLevels: { projectile: 0, orbit: 0, pulse: 0 },
     weaponTimers: { projectile: 0, orbit: 0, pulse: 0 },
@@ -974,7 +1019,7 @@ export function createRunState(
     commands: [],
     commandLog: [],
     killLog: { killsByEnemy: {}, explosiveKillsByEnemy: {} },
-    squadFx: { shelterLeft: 0, careLeft: 0, moraleLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
+    squadFx: { careLeft: 0, hasteLeft: 0, hasteMul: 1, smokes: [], fires: [] },
     commandLeader: run.squadBonus === false ? -1 : findCommandLeader(run.squad, run.leaderId),
     events: [],
     nextId: 1,

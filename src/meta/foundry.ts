@@ -181,9 +181,20 @@ export function cancelFoundry(campaign: CampaignState, projectId: string): MetaR
  */
 export function advanceFoundryDay(c: CampaignState): string[] {
   if (!hasFacility(c, 'foundry')) return [];
+  for (const job of c.foundry.active) job.daysLeft -= 1;
+  return settleFoundry(c);
+}
+
+/** 서둘러 끝내기 (결정 118): 과제 하나를 지금 끝낸다 (복사본에만 호출) */
+export function finishFoundryNow(c: CampaignState, projectId: string): string[] {
+  const job = c.foundry.active.find((j) => j.id === projectId);
+  if (job) job.daysLeft = 0;
+  return settleFoundry(c);
+}
+
+function settleFoundry(c: CampaignState): string[] {
   const finished: string[] = [];
   for (const job of c.foundry.active) {
-    job.daysLeft -= 1;
     if (job.daysLeft > 0) continue;
     finished.push(job.id);
     c.foundry.done.push(job.id);

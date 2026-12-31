@@ -8,6 +8,62 @@ import { RESCUE_OPERATION } from './rescueMission';
 export const GENERAL_OPERATIONS: Partial<Record<MissionKind, ChapterDef>> = {
   /** 구조 (결정 50): 챕터 4(번식 모체·야간)가 아니라 전용 정의를 쓴다 */
   rescue: RESCUE_OPERATION,
+  /** 생포 (결정 121): 어려워진 챕터 3과 떼어, 계급이 낮은 분대도 나갈 수 있는 이전 수치를 쓴다 */
+  capture: {
+    id: 'op-capture',
+    number: 3,
+    title: '생포', // [잠정]
+    briefing: [
+      // [잠정]
+      '지휘 신호를 내는 개체가 이 일대에 있다.',
+      '산 채로 잡는다. 쓰러지기 직전에 멈추니 마음껏 쏘고, 확보될 때까지 곁을 지켜라.',
+    ],
+    summary: '지휘 개체의 보호막을 벗기고 무력화한 뒤 곁에서 6초 확보 (5:00 제한)', // [잠정]
+    debrief: {
+      // [잠정]
+      victory: ['확보한 개체를 기지로 이송했다.'],
+      defeat: ['지휘 개체를 놓쳤다. 신호는 다시 잠잠해졌다.'],
+    },
+    objective: {
+      kind: 'capture',
+      spawnTime: 60, // [잠정]
+      baseKind: 'brute', // [잠정] 전용 외형이 생기기 전까지 갑각형 외형을 빌린다
+      hp: 420, // [잠정] 위협도 가산(objectiveHpShare 5)을 크게 거는 대신 기본값을 낮췄다 (08 4절)
+      speed: 85, // [잠정]
+      contactDamage: 18, // [잠정]
+      radius: 24, // [잠정]
+      suppressHp: 85, // [잠정] 최대 HP의 20%
+      holdRadius: 80, // [잠정]
+      holdTime: 6, // [잠정]
+      shield: { max: 100, regenDelay: 6, regenRate: 30 }, // [잠정] 집중 공격해야 벗겨진다 (위협도 가산을 HP 와 같이 받는다)
+      summon: { interval: 15, count: 2, kind: 'runner' }, // [잠정] 지휘 개체답게 호위를 부른다 (10초·3 → 15초·2)
+    },
+    timeLimit: 300, // [잠정]
+    packs: { from: 90 }, // [잠정] 지휘 개체 등장 30초 뒤부터 (level-design 측정)
+    boss: { enabled: false }, // [잠정]
+    spawn: {
+      // [잠정] 엘리트에 집중할 수 있도록 현행보다 완만한 일정
+      schedule: [
+        { from: 0, to: 20, rate: 0.8, weights: { chaser: 1 } },
+        { from: 20, to: 45, rate: 1.8, arc: 1.8, weights: { chaser: 3, runner: 1 } }, // 첫 물결
+        { from: 45, to: 60, rate: 0.5, weights: { chaser: 1 } }, // 지휘 개체 전 숨 고르기
+        { from: 60, to: 90, rate: 1.6, weights: { chaser: 3, runner: 1 } },
+        { from: 90, to: 120, rate: 2.6, arc: 2, weights: { chaser: 3, runner: 2, brute: 0.5, spitter: 0.5 } }, // 절정
+        { from: 120, to: 140, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 140, to: 180, rate: 2.8, weights: { chaser: 3, runner: 2, brute: 0.8, spitter: 0.8 } },
+        { from: 180, to: 200, rate: 1, weights: { chaser: 3, runner: 1 } }, // 숨 고르기
+        { from: 200, to: 300, rate: 3.4, weights: { chaser: 3, runner: 2, brute: 1, spitter: 1 } },
+      ],
+    },
+    radio: [
+      // [잠정]
+      { time: 0, text: '본부: 목표 개체는 아직 나타나지 않았다. 주변을 정리하라.' },
+      { time: 60, text: '본부: 지휘 신호 포착. 호위에 막히지 말고 놈을 쏴라.' },
+      { time: 87, text: '본부: 호위 무리가 한쪽에서 몰려온다. 목표에서 눈을 떼지 마라.' },
+      { time: 240, text: '본부: 목표를 놓치면 작전 실패다.' },
+    ],
+  },
+
   /** 거점 파괴 (결정 62): 구조물 셋을 골라 가며 부순다. 구조물이 적을 계속 내보내므로 오래 두면 불리하다 */
   destroy: {
     id: 'op-destroy',

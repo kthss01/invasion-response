@@ -1,0 +1,95 @@
+/* 서둘러 끝내기 단추 (결정 118). 진행 상황 화면·연구실·정비소·기지 건설이 함께 쓴다.
+   두 줄: 위 "▶▶ 바로 끝내기", 아래 "값 → 내고 남는 양". 모자라면 "✕" 와 모자란 만큼. */
+button.rush-btn {
+  display: inline-grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px var(--sp-2);
+  box-sizing: border-box;
+  min-height: var(--control-h);
+  max-width: 100%;
+  padding: 5px 12px;
+  border: 1px solid var(--c-action);
+  border-radius: var(--radius);
+  background: var(--c-action-bg);
+  color: var(--ink-1);
+  font-size: var(--fs-small);
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+button.rush-btn:not(:disabled):hover,
+button.rush-btn:not(:disabled):focus-visible {
+  border-color: var(--c-action-hi);
+  background: var(--c-action);
+  color: #1b1204;
+}
+
+.rush-btn .rush-label {
+  grid-column: 1 / -1;
+  color: var(--c-action);
+  font-weight: 800;
+}
+
+.rush-btn .rush-label::before {
+  content: '▶▶ ';
+  font-size: 0.8em;
+  letter-spacing: -0.2em;
+  margin-right: 0.3em;
+}
+
+.rush-btn .rush-cost,
+.rush-btn .rush-after {
+  font-family: var(--mono);
+  font-size: var(--fs-label);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.rush-btn .rush-after {
+  color: var(--ink-2);
+}
+
+.rush-btn .rush-after::before {
+  content: '→ ';
+  color: var(--ink-3);
+}
+
+.rush-btn:not(:disabled):hover .rush-label,
+.rush-btn:not(:disabled):focus-visible .rush-label,
+.rush-btn:not(:disabled):hover .rush-after,
+.rush-btn:not(:disabled):focus-visible .rush-after,
+.rush-btn:not(:disabled):hover .rush-after::before,
+.rush-btn:not(:disabled):focus-visible .rush-after::before {
+  color: inherit;
+}
+
+/* 모자람: 막히고, 얼마가 모자란지 적힌다 */
+button.rush-btn:disabled {
+  border-style: dashed;
+  border-color: var(--edge-2);
+  background: var(--surface-1);
+  color: var(--ink-3);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+.rush-btn:disabled .rush-label {
+  color: var(--ink-3);
+}
+
+.rush-btn:disabled .rush-label::before {
+  content: '✕ ';
+  letter-spacing: 0;
+}
+
+.rush-btn:disabled .rush-after {
+  color: var(--c-risk);
+}
+
+.rush-btn:disabled .rush-after::before {
+  content: '· ';
+}

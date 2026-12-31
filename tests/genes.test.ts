@@ -262,7 +262,6 @@ describe('시술 규칙', () => {
     expect(c.stores.gel).toBe(85);
     expect(c.roster[0].status).toBe('enhancing');
     expect(advanceEnhanceDay(c)).toHaveLength(0);
-    advanceEnhanceDay(c);
     expect(advanceEnhanceDay(c)).toHaveLength(1);
     expect(c.roster[0]).toMatchObject({ status: 'ready', enhance: { genes: { legs: 'marrow_legs' } } });
     expect(geneBlock(c, c.roster[0], 'marrow_legs')).toBe('gene_active');

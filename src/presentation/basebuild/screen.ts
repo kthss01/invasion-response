@@ -13,6 +13,8 @@ export interface BaseBuildActions {
   build(floor: number, col: number, id: FacilityId): void;
   cancel(jobId: number): void;
   dismantle(floor: number, col: number): void;
+  /** 공사를 서둘러 끝낸다 (결정 118). 없으면 단추를 그리지 않는다 */
+  rush?: (jobId: number) => void;
   /** 개발·미리보기 전용 시간 진행 (없으면 버튼을 숨긴다) */
   advance?: (days: number) => void;
   /** 닫기 (없으면 버튼을 숨긴다). 기지 화면에 끼워 쓸 때는 왼쪽 메뉴와 Esc 가 나가는 길이라 두지 않는다 */
@@ -115,6 +117,7 @@ export class BaseBuildScreen {
       onExcavate: (f, c) => a.excavate(f, c),
       onBuild: (f, c, id) => a.build(f, c, id),
       onCancel: (id) => a.cancel(id),
+      onRush: a.rush ? (id) => a.rush?.(id) : undefined,
       onDismantleAsk: (on) => this.setUi({ confirmDismantle: on }),
       onDismantle: (f, c) => a.dismantle(f, c),
       onAdvance: a.advance ? (d) => a.advance?.(d) : undefined,

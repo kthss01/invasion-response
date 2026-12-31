@@ -1,4 +1,4 @@
-// 능력 재훈련 (결정 54, 07 11절 4): 전술 재훈련 과정 이수 뒤 대원마다 비용을 내고 2~6계급 선택을 비운다
+// 능력 재훈련 (결정 54, 07 11절 4): 전술 재훈련 과정 이수 뒤 대원마다 비용을 내고 2~7계급 선택을 비운다
 import { describe, expect, it } from 'vitest';
 import { RETRAIN_COST_PER_CHOICE, findTraining } from '../src/content/research';
 import {
@@ -20,7 +20,7 @@ function setup(): CampaignState {
   Object.assign(a, {
     classId: 'assault',
     rank: 7,
-    abilities: ['assault_close_quarters', 'assault_breach_fire', 'assault_grit', 'assault_buckshot', 'assault_counter', 'assault_frenzy', 'assault_spearhead'],
+    abilities: ['assault_close_quarters', 'assault_slug', 'assault_rapid_blast', 'assault_grit', 'assault_buckshot', 'assault_frenzy', 'assault_spearhead'],
   });
   Object.assign(b, { classId: 'sniper', rank: 1, abilities: ['sniper_marksman'] });
   return c;
@@ -39,27 +39,27 @@ describe('능력 재훈련', () => {
     expect(err(retrainAbilities(c, c.roster[0].id))).toBe('retrain_locked');
   });
 
-  it('이수 뒤: 2~6계급 선택만 비우고 고정 능력·계급·경험치는 그대로, 선택 수만큼 비용', () => {
+  it('이수 뒤: 2~7계급 선택만 비우고 고정 능력·계급·경험치는 그대로, 선택 수만큼 비용', () => {
     let c = ok(purchaseTraining(setup(), 'training_retrain')).campaign;
     const s = c.roster[0];
     const before = { rank: s.rank, xp: s.xp, sample: c.materials.sample };
     const info = retrainInfo(c, s.id)!;
     expect(info.block).toBeNull();
-    expect(info.cleared).toEqual(['assault_breach_fire', 'assault_grit', 'assault_buckshot', 'assault_counter', 'assault_frenzy']);
-    expect(info.cost.sample ?? 0).toBe(RETRAIN_COST_PER_CHOICE.sample * 5);
+    expect(info.cleared).toEqual(['assault_slug', 'assault_rapid_blast', 'assault_grit', 'assault_buckshot', 'assault_frenzy', 'assault_spearhead']);
+    expect(info.cost.sample ?? 0).toBe(RETRAIN_COST_PER_CHOICE.sample * 6);
 
     const r = ok(retrainAbilities(c, s.id));
     c = r.campaign;
     const after = c.roster[0];
-    expect(after.abilities).toEqual(['assault_close_quarters', 'assault_spearhead']);
+    expect(after.abilities).toEqual(['assault_close_quarters']);
     expect(after.rank).toBe(before.rank);
     expect(after.xp).toBe(before.xp);
     expect(c.materials.sample).toBe(before.sample - (info.cost.sample ?? 0));
     // 비운 계급은 진급 대기와 같다: 가장 낮은 계급부터 다시 고른다
-    expect(pendingAbilityRanks(after)).toEqual([2, 3, 4, 5, 6]);
-    c = ok(chooseAbility(c, after.id, 'assault_quick_recover')).campaign;
-    expect(pendingAbilityRanks(c.roster[0])).toEqual([3, 4, 5, 6]);
-    expect(retrainableAbilities(c.roster[0])).toEqual(['assault_quick_recover']);
+    expect(pendingAbilityRanks(after)).toEqual([2, 3, 4, 5, 6, 7]);
+    c = ok(chooseAbility(c, after.id, 'assault_counter')).campaign;
+    expect(pendingAbilityRanks(c.roster[0])).toEqual([3, 4, 5, 6, 7]);
+    expect(retrainableAbilities(c.roster[0])).toEqual(['assault_counter']);
   });
 
   it('비울 선택이 없거나 자원이 모자라거나 출격 중이면 막힌다', () => {

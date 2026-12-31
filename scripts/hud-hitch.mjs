@@ -37,7 +37,7 @@ for (let r = 0; r < rounds; r++) {
       await sl.imagesSettled();
       sl.app.startRun(42);
       const launch = structuredClone(sl.app.state.launch);
-      Object.assign(launch.squad[0], { classId: 'assault', abilities: ['assault_close_quarters', 'assault_dash'] });
+      Object.assign(launch.squad[0], { classId: 'assault', abilities: ['assault_close_quarters', 'assault_frenzy'] });
       Object.assign(launch.squad[1], { classId: 'heavy', abilities: ['heavy_rocket_launcher', 'heavy_barrage'] });
       for (const m of launch.squad) m.loadout = { ...m.loadout, items: ['grenade'] }; // 전사하면 장비 칸도 막힌다
       Object.assign(launch.squad[2], { classId: 'support', abilities: ['support_medic_kit', 'support_long_smoke'] });

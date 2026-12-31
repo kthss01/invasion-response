@@ -1,29 +1,41 @@
-// 갈래 전문화 (18 문서 1.2): 2~6계급에서 고른 다섯 능력 가운데 한 갈래가 4개면 1단계, 5개면 2단계다 (2단계는 1단계에 더한다).
+// 갈래 전문화 (18 문서 1.2, 19 문서 2.1): 2~6계급에서 고른 다섯 능력 가운데 한 갈래가 4개면 1단계, 5개면 2단계다 (2단계는 1단계에 더한다).
 // 가진 능력에서 세므로 저장하지 않는다. 효과는 출격할 때 simulation/squad.ts createSoldier 가 건다. 기갑병은 병과 능력을 쓰지 않으므로 없다.
 // 칭호와 수치는 모두 [잠정]이다.
 import type { ClassId } from '../squad/contract';
 import { BALANCE } from './balance';
 import { everyNth } from './cellText';
-import { findAbility, type CombatClassId } from './classes';
+import { findAbility, LINE_RANKS, type CombatClassId } from './classes';
 
 /** 효과의 크기. 화면의 글(LINE_MASTERY)도 여기서 읽는다 */
 export const MASTERY_FX = {
-  /** 돌격 돌파: 가까운 적(squad.closeFireRadius)에게 주는 피해. 돌입이 끝날 때 둘레의 적을 밀어내고 피해 (× 무기 단계) */
+  /** 돌격 돌파: 가까운 적(squad.closeFireRadius)에게 주는 피해. 근접 제압이 끝날 때 둘레의 적을 밀어내고 피해 (× 무기 단계) */
   breach: { closeDamageMul: 1.06, burst: { radius: 90, push: 80, damage: 15 } },
-  /** 돌격 생존: 방어(%) */
+  /** 돌격 방호: 방어(%) */
   survival: { defense: 5 },
-  /** 중화기 로켓: 폭발 반경, 로켓 쿨다운 */
+  /** 보병 속사: 퍼짐, 집중 사격이 빨라지는 시간(초) */
+  rifleman: { spreadMul: 0.92, cooldownSec: 1.5 },
+  /** 보병 유탄: 유탄 폭발 반경, 유탄 쿨다운이 빨라지는 시간(초) */
+  grenadier: { radiusMul: 1.08, cooldownSec: 1 },
+  /** 로켓 광역 폭파: 폭발 반경, 로켓 쿨다운 */
   rocket: { radiusMul: 1.06, cooldownMul: 0.92 },
-  /** 중화기 기관총: 퍼짐, 탄창 */
+  /** 로켓 대장갑: 정예·지휘·보스에게 주는 피해, 유도탄이 빨라지는 시간(초) */
+  hunter: { eliteDamageMul: 1.08, cooldownSec: 1.5 },
+  /** 기관총 탄막: 퍼짐, 탄창 */
   gunner: { spreadMul: 0.92, magazineMul: 1.15 },
-  /** 저격 한 발 처치: 정예·지휘·보스에게 주는 피해, 정밀 사수가 빨라지는 시간(초) */
+  /** 기관총 거치: 방어(%), 보호막 */
+  bulwark: { defense: 5 },
+  /** 저격 처단: 정예·지휘·보스에게 주는 피해, 정밀 사수가 빨라지는 시간(초) */
   marksman: { eliteDamageMul: 1.08, cooldownSec: 1 },
-  /** 저격 분대 엄호: 사거리, 엄호 경계가 빨라지는 시간(초), 경직탄 둘레에 더하는 반경 */
+  /** 저격 감시: 사거리, 엄호 경계가 빨라지는 시간(초), 경직탄 둘레에 더하는 반경 */
   overwatch: { rangeMul: 1.05, cooldownSec: 1, staggerRadius: 20 },
-  /** 의무 회복: 의무 장비의 범위, 빨라지는 시간(초) */
+  /** 의무 치료 드론: 의무 드론의 범위, 빨라지는 시간(초) */
   rescue: { radiusMul: 1.1, cooldownSec: 1.5 },
-  /** 의무 보호·강화: 야전 지휘 반경, 보호막을 두르고 시작하는 대원 수 */
-  backing: { radiusMul: 1.15, shields: 2 },
+  /** 의무 공격 드론: 드론이 주는 피해, 급강하가 빨라지는 시간(초) */
+  pilot: { damageMul: 1.12, cooldownSec: 1.5 },
+  /** 기술 포탑: 포탑이 주는 피해, 더 서 있는 시간(초) */
+  gunsmith: { damageMul: 1.1, lifeSec: 2 },
+  /** 기술 폭발물: 폭약과 자폭의 반경, 지향성 폭약이 빨라지는 시간(초) */
+  sapper: { radiusMul: 1.08, cooldownSec: 1.5 },
 };
 
 export interface LineMasteryDef {
@@ -45,29 +57,41 @@ export function tierDamageText(damage: number): string {
 /** 병과 → 갈래(CLASS_LINES 순서) → 칭호와 효과 */
 export const LINE_MASTERY: Readonly<Record<CombatClassId, readonly [LineMasteryDef, LineMasteryDef]>> = {
   assault: [
-    { title: '돌파 전문', stages: [`반경 ${BALANCE.squad.closeFireRadius} 안의 적에게 피해 ${pct(X.breach.closeDamageMul)}`, `돌입이 끝날 때 둘레 ${X.breach.burst.radius}의 적을 밀어내고 피해 ${tierDamageText(X.breach.burst.damage)}`] },
-    { title: '생존 전문', stages: [`막기 +${X.survival.defense}%: 맞을 공격을 ${everyNth(X.survival.defense / 100)} 더 막는다`, '보호막 1칸을 두르고 작전을 시작한다'] },
+    { title: '돌파 전문', stages: [`반경 ${BALANCE.squad.closeFireRadius} 안의 적에게 피해 ${pct(X.breach.closeDamageMul)}`, `근접 제압이 끝날 때 둘레 ${X.breach.burst.radius}의 적을 밀어내고 피해 ${tierDamageText(X.breach.burst.damage)}`] },
+    { title: '방호 전문', stages: [`막기 +${X.survival.defense}%: 맞을 공격을 ${everyNth(X.survival.defense / 100)} 더 막는다`, '보호막 1칸을 두르고 작전을 시작한다'] },
+  ],
+  infantry: [
+    { title: '속사 전문', stages: [`퍼짐 ${pct(X.rifleman.spreadMul)}`, `집중 사격 쿨다운 −${X.rifleman.cooldownSec}초`] },
+    { title: '유탄 전문', stages: [`유탄 폭발 반경 ${pct(X.grenadier.radiusMul)}`, `유탄 능력의 쿨다운 −${X.grenadier.cooldownSec}초`] },
+  ],
+  rocketeer: [
+    { title: '폭파 전문', stages: [`로켓 폭발 반경 ${pct(X.rocket.radiusMul)}`, `로켓 쿨다운 ${pct(X.rocket.cooldownMul)}`] },
+    { title: '대장갑 전문', stages: [`정예·지휘 개체·보스에게 피해 ${pct(X.hunter.eliteDamageMul)}`, `유도탄 쿨다운 −${X.hunter.cooldownSec}초`] },
   ],
   heavy: [
-    { title: '폭파 전문', stages: [`로켓 폭발 반경 ${pct(X.rocket.radiusMul)}`, `로켓 쿨다운 ${pct(X.rocket.cooldownMul)}`] },
     { title: '제압 전문', stages: [`퍼짐 ${pct(X.gunner.spreadMul)}`, `탄창 ${pct(X.gunner.magazineMul)}`] },
+    { title: '거치 전문', stages: [`막기 +${X.bulwark.defense}%: 맞을 공격을 ${everyNth(X.bulwark.defense / 100)} 더 막는다`, '보호막 1칸을 두르고 작전을 시작한다'] },
   ],
   sniper: [
     { title: '저격 전문', stages: [`정예·지휘 개체·보스에게 피해 ${pct(X.marksman.eliteDamageMul)}`, `정밀 사수 쿨다운 −${X.marksman.cooldownSec}초`] },
     { title: '엄호 전문', stages: [`사거리 ${pct(X.overwatch.rangeMul)}`, `엄호 경계 쿨다운 −${X.overwatch.cooldownSec}초, 경직탄 둘레 +${X.overwatch.staggerRadius}`] },
   ],
   support: [
-    { title: '구명 전문', stages: [`의무 장비 범위 ${pct(X.rescue.radiusMul)}`, `의무 장비 주기 −${X.rescue.cooldownSec}초`] },
-    { title: '지원 전문', stages: [`야전 지휘 반경 ${pct(X.backing.radiusMul)}`, `분대에서 체력이 가장 낮은 ${X.backing.shields}명이 보호막 1칸을 두르고 시작한다`] },
+    { title: '구명 전문', stages: [`의무 드론이 가는 거리 ${pct(X.rescue.radiusMul)}`, `의무 드론 주기 −${X.rescue.cooldownSec}초`] },
+    { title: '드론 전문', stages: [`드론이 주는 피해 ${pct(X.pilot.damageMul)}`, `급강하 쿨다운 −${X.pilot.cooldownSec}초`] },
+  ],
+  engineer: [
+    { title: '포탑 전문', stages: [`포탑이 주는 피해 ${pct(X.gunsmith.damageMul)}`, `포탑이 ${X.gunsmith.lifeSec}초 더 서 있는다`] },
+    { title: '폭파 공병', stages: [`폭약과 자폭의 반경 ${pct(X.sapper.radiusMul)}`, `지향성 폭약 쿨다운 −${X.sapper.cooldownSec}초`] },
   ],
 };
 
-/** 2~6계급에서 갈래마다 고른 능력 수 */
+/** 2~6계급에서 갈래마다 고른 능력 수. 소령의 마지막 능력은 세지 않는다 */
 export function lineCounts(classId: ClassId, abilityIds: readonly string[]): [number, number] {
   const out: [number, number] = [0, 0];
   for (const id of new Set(abilityIds)) {
     const a = findAbility(id);
-    if (a?.classId === classId && a.line !== undefined) out[a.line]++;
+    if (a?.classId === classId && a.line !== undefined && LINE_RANKS.includes(a.rank)) out[a.line]++;
   }
   return out;
 }

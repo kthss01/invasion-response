@@ -67,11 +67,11 @@ describe('공중 폭파 조각', () => {
 });
 
 describe('결과 화면 그림', () => {
-  const kinds: ResultArtKind[] = ['crash', 'breakup', 'escaped', 'aborted', 'lost', 'crashSite', 'debrisField'];
+  const kinds: ResultArtKind[] = ['crash', 'breakup', 'escaped', 'aborted', 'lost', 'crashSite', 'debrisField', 'landing', 'landingSite'];
 
   it('요청한 크기로 빈틈없이 그린다', () => {
     for (const k of kinds) {
-      for (const w of [150, 298]) {
+      for (const w of [96, 150, 298, 600]) {
         const img = renderResultArt(k, w);
         expect([img.w, img.h], k).toEqual([w, RESULT_ART_H]);
         expect(img.data.length).toBe(w * RESULT_ART_H * 4);
@@ -99,10 +99,14 @@ describe('결과 화면 그림', () => {
     }
   });
 
-  it('작전 아이콘은 추락과 잔해가 다른 그림이다', () => {
+  it('작전 아이콘은 추락, 잔해, 불시착이 서로 다른 그림이다', () => {
     const a = renderOpIcon('crash');
     const b = renderOpIcon('debris');
     expect([a.w, a.h]).toEqual([b.w, b.h]);
     expect(Buffer.from(a.data).equals(Buffer.from(b.data))).toBe(false);
+    const c = renderOpIcon('grounded');
+    expect([c.w, c.h]).toEqual([a.w, a.h]);
+    expect(Buffer.from(c.data).equals(Buffer.from(a.data))).toBe(false);
+    expect(Buffer.from(c.data).equals(Buffer.from(b.data))).toBe(false);
   });
 });

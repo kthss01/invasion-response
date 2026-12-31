@@ -23,6 +23,8 @@ export interface AudioEventLike {
   readonly weapon?: string;
   /** 공중전 동료 기체의 일이면 true (결정 56) */
   readonly wing?: boolean;
+  /** 공중전 모선이 불시착했다 (폭발 없이 내려앉음) */
+  readonly soft?: true;
   /** 적 03 안정 ID (원거리·역할 포함, chapter-system 054be3a). 재질은 이것을 먼저 본다 */
   readonly stableId?: string;
   /** 챕터 보스 행동 (bossAction: brood·volley·link·pulse·wardCharge·ward·summon·ringCharge·ring·phase) */
@@ -50,12 +52,10 @@ export interface AudioEventLike {
   readonly tracer?: boolean;
   /** 폭발 반경 */
   readonly radius?: number;
-  /** 전술 폭발의 출처 (tacticBlast: chain·shell·mine·missile·well·drill, 결정 100) */
+  /** 전술 폭발의 출처 (tacticBlast: chain·shell·mine·missile·well·drill·fire·droneShell·bomb) */
   readonly src?: string;
   /** 쏘아 올린 전술 ID (tacticLaunch) */
   readonly id?: string | number;
-  /** 번개가 지나는 점 [x, y, …] (tacticArc) */
-  readonly points?: readonly number[];
   /** 정예 적 (착탄·처치음, 결정 52) */
   readonly elite?: boolean;
   /** 보호막에 막힌 착탄 */
@@ -72,7 +72,7 @@ export interface AudioEventLike {
   readonly cause?: string;
   /** 탑승 때 업고 탄 대원 index, 없으면 -1 */
   readonly carried?: number;
-  /** 연달아 나가는 것의 몇 번째인가 (squadVolley·mechGrenade, 1부터)와 모두 몇 개인가 */
+  /** 연달아 나가는 것의 몇 번째인가 (mechGrenade, 1부터)와 모두 몇 개인가 */
   readonly shot?: number;
   readonly of?: number;
   /** 지휘를 이어받은 대원 index, 없으면 -1. 원래 분대장이 돌아왔으면 back (commandHandover) */
@@ -105,6 +105,8 @@ export interface SoldierView {
   readonly tier?: string;
   readonly id?: string;
   readonly weapon?: string;
+  /** 든 총 (content/guns.ts GunId). 같은 계열이라도 총마다 소리 높이와 크기가 다르다 */
+  readonly gun?: string;
   /** 장전 상태 (분대 시뮬레이션 18cf998). 있으면 끝 이벤트 없이도 상태로 장전을 따라간다 */
   readonly reloading?: boolean;
   readonly ammo?: number;
@@ -187,7 +189,7 @@ const LOOT_COMBO_GAP = 0.6;
 /** 뱀서 전환 [잠정]: 조각 줍기와 연쇄 폭발 소리의 최소 간격(초) */
 const SHARD_GAP = 0.06;
 const TACTIC_BLAST_GAP = 0.12;
-/** 분대 고유 스킬 (18 문서 3절). 파동(squadWave)·번개(squadArc)는 몸통 소리가 대신한다 */
+/** 본부 지원 (19 문서 4절): 무전 신호와 다가오는 소리. 폭발·기총·상자는 아래의 이벤트가 따로 낸다 */
 export const SQUAD_SKILL_SOUND: Readonly<Record<string, SoundId>> = {
   battery: 'squad_battery',
   breach: 'squad_breach',
@@ -196,17 +198,23 @@ export const SQUAD_SKILL_SOUND: Readonly<Record<string, SoundId>> = {
   frost: 'squad_frost',
   drill: 'squad_drill',
 };
-/** 합동 사격: 한 발마다 살짝 높아지고 마지막 발은 크게 [잠정] */
-const VOLLEY_STEP = 0.05;
-const VOLLEY_LAST_GAIN = 1.2;
-/** 공병 3단계의 넓은 지뢰(반경 120)는 낮고 크게 [잠정] */
-const BIG_MINE = 90;
+/** 본부 지원의 폭발마다의 소리와 음높이 [잠정]. 공중 폭탄은 낮고 크게, 드론과 로켓은 가볍게 */
+const SUPPORT_BLAST: Readonly<Record<string, readonly [SoundId, number, number]>> = {
+  bomb: ['squad_shell', 0.82, 1.2],
+  shell: ['squad_shell', 1, 1],
+  rocket: ['squad_shell', 1.3, 0.75],
+  drone: ['squad_mine', 1.15, 0.9],
+  mine: ['squad_mine', 1, 1],
+};
 /** 지휘 명령 (18 문서 4절) */
 export const ORDER_SOUND: Readonly<Record<string, SoundId>> = {
   order_charge: 'order_charge',
+  order_advance: 'order_advance',
+  order_barrage: 'order_barrage',
   order_fire: 'order_fire',
   order_focus: 'order_focus',
   order_hold: 'order_hold',
+  order_fortify: 'order_fortify',
   order_cover: 'order_cover',
   order_link: 'order_link',
 };
@@ -238,8 +246,11 @@ const STEADY_PUSH = { rate: 1.19, gain: 0.85 } as const;
  * nextRocket·sweep·stagger·ward 는 새 소리, burst 는 있는 소리를 쓴다.
  */
 export const CLASS_FX_SOUND: Readonly<Record<string, { id: SoundId; rate?: number; gain?: number } | null>> = {
-  lunge: null, // 능력 발동(assault_close_quarters)이 낸다
-  lungeEnd: null, // 제자리로 돌아올 뿐이다. 돌파 전문이면 burst 가 함께 온다
+  blast: null, // 한 발마다 산탄 소리(soldierFired)가 난다
+  slug: null, // 능력 발동(assault_slug)이 낸다
+  breath: null, // 능력 발동(assault_dragon_breath)이 낸다
+  guardian: { id: 'ability_counter', rate: 0.9 },
+  holdOn: { id: 'ability_counter', rate: 0.7, gain: 1.1 },
   counter: null, // 능력 발동(assault_counter)이 낸다
   burst: { id: 'ability_counter', rate: 0.8, gain: 1.1 }, // 돌파 전문의 충격: 반격 충격과 같은 물리라 같은 소리를 낮고 크게
   nextRocket: { id: 'class_rocket' },
@@ -247,11 +258,29 @@ export const CLASS_FX_SOUND: Readonly<Record<string, { id: SoundId; rate?: numbe
   precision: null, // 능력 발동(sniper_marksman)이 낸다
   stagger: { id: 'class_stagger' },
   execute: null, // 능력 발동(sniper_execute)이 낸다
-  morale: null, // 능력 발동(support_morale)이 낸다
+  line: null, // 아래의 여럿은 능력 발동(ABILITY_SOUND)이 낸다
+  lineShot: { id: 'class_stagger', rate: 1.2 },
+  backblast: { id: 'smoke_pop', rate: 0.8 },
+  topAttack: null,
+  ring: null,
+  shield: null,
+  cover: null,
+  lock: { id: 'class_stagger', rate: 0.8 },
+  belt: null, // 능력 발동(heavy_ammo_belt)이 낸다
+  breathHold: null,
+  flare: null,
+  watch: null,
+  overdrive: null,
   ward: { id: 'class_ward' }, // 한 틱에 하나만. 두 명이 받으면 두 번 켜지는 변형
 };
 /** 전술을 쏘아 올리는 소리 (결정 100) */
-const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', flameRing: 'tactic_flame' };
+const TACTIC_LAUNCH: Record<string, SoundId> = { barrage: 'tactic_call', seekers: 'tactic_launch', gravityWell: 'tactic_well', cryoField: 'tactic_smoke' };
+/** 무겁게 터지는 폭발. 나머지는 가볍게 이어 터지는 소리다 */
+const HEAVY_BLASTS: ReadonlySet<string> = new Set(['shell', 'well', 'drill', 'bomb']);
+/** 무장 드론의 총성 간격(초)과 크기: 분대의 총소리를 덮지 않는다 */
+const DRONE_SHOT = { gap: 0.14, gain: 0.3 };
+/** 맵에서 주운 물건 (19 문서 5.2절). 응급 키트와 탄약 상자는 줍는 소리만 난다 */
+const SUPPLY_USE: Record<string, SoundId> = { beacon: 'supply_rush', radio: 'supply_strike' };
 /** 조각을 이어 주울 때 xp_pickup 변형의 순서. 끝없이 주워도 최고음에 붙지 않게 음계를 오르내린다 */
 const SHARD_RUN = [0, 1, 2, 3, 4, 3, 2, 1] as const;
 
@@ -299,6 +328,7 @@ const SIMPLE: Record<string, SoundId> = {
   // 실내 문 [잠정]: 벽에 맞은 탄은 자주 나와 소리를 내지 않는다
   doorMoved: 'debris',
   // 비행체 돌입 [잠정]
+  hatchOpened: 'stage_change',
   consoleCut: 'debris',
   leaderEngaged: 'elite_spawn',
   leaderDown: 'elite_suppressed',
@@ -314,6 +344,8 @@ const SIMPLE: Record<string, SoundId> = {
   cellBlocked: 'shield_break', // 체력 칸 규칙 (설계 17): 보호막이 한 번을 막음 [잠정]
   gearBlocked: 'shield_break', // 소형 장비가 한 번을 막음 (결정 101) [잠정]
   plateBroken: 'shield_break',
+  shieldDown: 'shield_break', // 들고 선 방패 (19 문서 6절). 막을 때마다 나는 소리는 잦아서 내지 않는다 [잠정]
+  shieldUp: 'item_ready',
   mistDeployed: 'smoke_pop',
   eliteSummon: 'elite_summon',
   critHit: 'crit_hit',
@@ -326,6 +358,15 @@ const SIMPLE: Record<string, SoundId> = {
   mechPunch: 'mech_punch',
   mechMist: 'mech_mist',
   mechShock: 'mech_shock',
+  // 기술병의 설치물과 의무병의 드론 (19 문서 2.3) [잠정]
+  turretPlaced: 'mine_armed',
+  chargePlaced: 'mine_armed',
+  claymoreBlast: 'explosion',
+  crateUsed: 'reload_mag_in',
+  turretFired: 'bot_shot',
+  droneFired: 'bot_shot',
+  droneCare: 'stabilized',
+  droneEmp: 'mech_shock',
   psiSlam: 'psi_slam', // 떠 있던 무리가 내리꽂힘 (18 문서 6절)
   // 수송기 탈출 (결정 33, e57a766). 이륙은 기존 후송 완료(엔진 상승)음
   dropshipInbound: 'dropship_inbound',
@@ -343,14 +384,20 @@ export const SILENT_EVENTS: ReadonlySet<string> = new Set([
   'gelSecured', // 같은 틱의 lootPicked 가 소리를 낸다
   'gelBroken', // 전용 소리는 아직 없다
   'gearReady', // 45초마다 날 수 있어 조용히: 고리로만 알린다
+  'itemResult', // 장비의 결과: 글로만 알린다
+  'shieldBlocked', // 초당 여러 번 날 수 있다
+  'shieldShove', // 저절로 미는 것은 잦고, 버튼으로 민 것은 같은 틱의 itemUsed 가 소리를 낸다
+  'squadThrust', // 같은 틱의 itemUsed 가 소리를 낸다
   'scanPulse', // 같은 틱의 itemUsed 가 소리를 낸다
   'plateDeployed', // 같은 틱의 itemUsed 가 소리를 낸다
   'geneTriggered', // 예비 심장은 soldierRevived 가 소리를 내고, 나머지는 전용 소리가 아직 없다
-  'squadWave', // 돌파의 파동, 전술 폭풍의 번개: 같은 틱의 squadSkill 이 몸통에 담아 낸다
-  'squadArc',
+  'squadSkillDenied', // 단추 옆의 글로만 알린다
   'orderBlocked', // 같은 틱의 mechBlock 이 더 묵직하게 낸다
   'mechMineLaid', // 다섯이 한 틱에 놓인다: 같은 틱의 능력 발동(mech_mines)이 한 번에 낸다
   'mechRepaired', // 같은 틱의 soldierRevived 가 소리를 낸다
+  'turretGone', // 자폭 장치면 explosion 이 낸다
+  'cratePlaced', // 같은 틱의 turretPlaced 가 소리를 낸다
+  'droneDive', // 같은 틱의 explosion 이 낸다
   'psiAllyStrike', // 지배된 무리가 0.6초마다 친다: 맞은 소리는 같은 틱의 enemyHit 이 낸다. 적의 탄 소리를 내면 위협으로 들린다
 ]);
 
@@ -371,6 +418,8 @@ export const ITEM_SOUND: Readonly<Record<string, SoundId | null>> = {
   mimic_sensor: 'ability_mark',
   brood_inhibitor: 'item_throw',
   deploy_plate: 'item_throw',
+  riot_shield: 'mech_slam',
+  carapace_shield: 'mech_slam',
 };
 
 export function itemSound(itemId: string | undefined): SoundId | null {
@@ -385,6 +434,17 @@ export function itemSound(itemId: string | undefined): SoundId | null {
 const MG_RATE_COLD = 0.92;
 const MG_RATE_HOT = 1.04;
 const TRACER_GAIN = 1.15;
+/** 총마다 다른 총소리 (19 문서 3절): 계열 소리의 재생 배율과 크기. 가벼운 총은 높고 작게, 무거운 총은 낮고 크게 [잠정] */
+export const GUN_VOICE: Readonly<Record<string, { rate: number; gain: number }>> = {
+  battleRifle: { rate: 0.74, gain: 1.3 },
+  carbine: { rate: 1.24, gain: 0.85 },
+  pumpShotgun: { rate: 0.94, gain: 1.1 },
+  autoShotgun: { rate: 1.22, gain: 0.72 },
+  sniperRifle: { rate: 0.94, gain: 1.05 },
+  dmr: { rate: 1.24, gain: 0.72 },
+  lmg: { rate: 1.12, gain: 0.9 },
+  hmg: { rate: 0.88, gain: 1.05 },
+};
 /** 음악 강도 [잠정]: 쓰러진 대원 1명당 더하는 값과 상한, 수송기 접근·대기 중 최소 강도 */
 const CRISIS_PER_DOWNED = 0.15;
 const CRISIS_MAX = 0.3;
@@ -412,20 +472,46 @@ export const ABILITY_SOUND: Readonly<Record<string, SoundId | null>> = {
   sniper_chain_shot: 'ability_chain',
   sniper_mark: 'ability_mark',
   assault_close_quarters: 'ability_surge',
-  assault_spearhead: 'ability_surge',
   assault_hold_on: 'ability_hold',
-  support_shelter: 'ability_shelter',
-  // 결정 54 (8f52c3b). 자주 오는 투지·치고 빠지기는 소리 쪽 최소 간격으로 거른다
+  // 결정 54 (8f52c3b). 자주 오는 투지는 소리 쪽 최소 간격으로 거른다
   assault_counter: 'ability_counter',
-  assault_quick_recover: 'ability_dash',
-  assault_hit_and_run: 'ability_dash',
   assault_frenzy: 'ability_frenzy',
   assault_grit: 'ability_grit',
   heavy_spin_up: 'ability_spinup',
   sniper_execute: 'ability_execute',
   heavy_suppress: null, // classFx sweep → class_sweep
   support_combat_stim: 'item_stim', // 보호막을 걸었으면 classFx ward → class_ward 가 대신한다
-  support_morale: 'ability_surge', // 분대에 힘이 차오른다
+  // 19 문서 2.3절 [잠정]: 있는 소리를 나눠 쓴다. 발사음·폭발음이 따로 나는 것은 null
+  assault_slug: 'ability_counter',
+  assault_dragon_breath: 'mech_flame_on',
+  assault_guardian: null, // classFx guardian
+  infantry_focus_fire: null, // classFx sweep → class_sweep
+  infantry_cover_fire: 'ability_dash',
+  infantry_grenade: null, // 유탄 발사음(soldierFired)과 폭발음
+  infantry_finishing_grenade: null,
+  infantry_flash_shell: null,
+  infantry_grenade_volley: null,
+  infantry_hold_line: 'ability_mark',
+  infantry_unbroken: 'ability_spinup',
+  rocketeer_guided: 'ability_mark',
+  rocketeer_swarm: 'tactic_launch',
+  rocketeer_top_attack: 'tactic_call',
+  heavy_ammo_belt: 'ability_snap',
+  heavy_gun_shield: 'ability_hold',
+  heavy_ring_fire: 'ability_frenzy',
+  heavy_ally_cover: 'ability_mark',
+  sniper_finisher: 'ability_focus',
+  sniper_flare: 'smoke_pop',
+  sniper_breath: 'ability_focus',
+  sniper_watch_zone: 'ability_mark',
+  support_drone_dive: 'ability_dash',
+  support_drone_emp: null, // droneEmp
+  support_drone_overdrive: 'ability_surge',
+  engineer_turret: null, // turretPlaced
+  engineer_heavy_turret: null,
+  engineer_claymore: null, // chargePlaced
+  engineer_line_charge: null,
+  engineer_barricade: null, // plateDeployed
   // 감응병 (18 문서 6절): 같은 틱의 psiCast 가 PSI_SOUND 로 낸다
   psi_rupture: null,
   psi_courage: null,
@@ -451,10 +537,6 @@ export function abilitySound(abilityId: string | undefined): SoundId | null {
 
 /** 표적 지시가 옮겨 갈 때 표적 지정음의 높이 [잠정] */
 const ORDER_MOVED_RATE = 1.19;
-/** 선봉 가득 참은 돌입과 같은 소리를 높게 낸다 */
-const SPEARHEAD_RATE = 1.26;
-/** 치고 빠지기는 재빠른 몸놀림과 같은 질주 소리를 조금 높게 */
-const HIT_AND_RUN_RATE = 1.12;
 /** 연쇄 저격이 이 간격(초) 안에 이어지면 음을 한 칸 올린다 */
 const CHAIN_COMBO_GAP = 0.6;
 
@@ -513,11 +595,20 @@ export const HANDLED_EVENTS: readonly string[] = [
   'tacticPicked',
   'tacticBlast',
   'tacticBeam',
-  'tacticArc',
+  'tacticFan',
+  'tacticStrafe',
+  'droneShot',
   'tacticLaunch',
   'tacticCombo',
+  'propBroken',
+  'supplyPicked',
+  'airdropCalled',
+  'airdropLanded',
+  'supplyOpened',
   'squadSkill',
-  'squadVolley',
+  'squadBlast',
+  'squadGun',
+  'squadSupply',
   'commandOrder',
   'commandHandover',
   'orderMoved',
@@ -768,6 +859,7 @@ export class RunAudioDirector {
   private readonly shards = new PickupCombo(XP_COMBO_GAP, Infinity);
   private shardAt = -1;
   private tacticBlastAt = -1;
+  private droneShotAt = -1;
   private readonly loot = new PickupCombo(LOOT_COMBO_GAP, PENTA.length - 1);
   private readonly chain = new PickupCombo(CHAIN_COMBO_GAP, 3);
   /** 장전 무전: 대원 index → 마지막 시각, 최근 시작 시각들 */
@@ -794,7 +886,7 @@ export class RunAudioDirector {
     this.reloads.clear();
     this.xp.reset();
     this.shards.reset();
-    this.shardAt = this.tacticBlastAt = -1;
+    this.shardAt = this.tacticBlastAt = this.droneShotAt = -1;
     this.loot.reset();
     this.chain.reset();
     this.radioLast.clear();
@@ -956,6 +1048,11 @@ export class RunAudioDirector {
           // 기관총: 예열될수록 살짝 높게(총열 회전), 예광탄 발은 조금 크게
           if (ev.kind === 'mg' && s?.spin !== undefined) req.rate = MG_RATE_COLD + (MG_RATE_HOT - MG_RATE_COLD) * s.spin;
           if (ev.tracer) req.gain = (req.gain ?? 1) * TRACER_GAIN;
+          const voice = s?.mech && !s.mech.lost ? undefined : GUN_VOICE[s?.gun ?? ''];
+          if (voice && ev.kind !== 'rocket' && ev.kind !== 'grenade') {
+            req.rate = (req.rate ?? 1) * voice.rate;
+            req.gain = (req.gain ?? 1) * voice.gain;
+          }
           out.push(req);
           break;
         }
@@ -979,26 +1076,50 @@ export class RunAudioDirector {
           if (run.phase === 'levelup') out.push({ id: 'card_select' });
           break;
         case 'tacticBlast':
-          // 분대 스킬의 포탄·지뢰는 전술 폭발과 간격을 나눠 쓰지 않는다 (묻히지 않게)
-          if (ev.src === 'squadShell') {
-            out.push({ id: 'squad_shell', ...place(ev.x, ev.y) });
-            break;
-          }
-          if (ev.src === 'squadMine') {
-            const at = place(ev.x, ev.y);
-            out.push({ id: 'squad_mine', ...at, ...((ev.radius ?? 0) > BIG_MINE ? { rate: 0.8, gain: (at.gain ?? 1) * 1.25 } : {}) });
+          if (ev.src === 'fire') {
+            out.push({ id: 'tactic_flame', ...place(ev.x, ev.y) });
             break;
           }
           if (time - this.tacticBlastAt < TACTIC_BLAST_GAP && time >= this.tacticBlastAt) break;
           this.tacticBlastAt = time;
-          out.push({ id: ev.src === 'shell' || ev.src === 'well' || ev.src === 'drill' ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
+          out.push({ id: HEAVY_BLASTS.has(ev.src ?? '') ? 'tactic_shell' : 'chain_pop', ...place(ev.x, ev.y) });
           break;
-        // 세 방향 광선과 두 갈래 번개는 한 틱에 여러 개가 나온다. 솎는 일은 소리의 최소 간격이 한다
+        // 저격과 소사는 한 틱에 여러 개가 나온다. 솎는 일은 소리의 최소 간격이 한다
         case 'tacticBeam':
           out.push({ id: 'tactic_beam', ...place(ev.x, ev.y) });
           break;
-        case 'tacticArc':
-          out.push({ id: 'tactic_arc', ...place(ev.points?.[0], ev.points?.[1]) });
+        case 'tacticFan':
+          out.push({ id: 'tactic_shell', ...place(ev.x, ev.y) });
+          break;
+        case 'tacticStrafe':
+          out.push({ id: 'tactic_arc', ...place(ev.x, ev.y) });
+          break;
+        case 'droneShot': {
+          if (time - this.droneShotAt < DRONE_SHOT.gap && time >= this.droneShotAt) break;
+          this.droneShotAt = time;
+          const f = fireSound('rifle', 'conventional');
+          const at = place(ev.x, ev.y);
+          if (f) out.push({ id: f.id, ...at, gain: (at.gain ?? 1) * DRONE_SHOT.gain });
+          break;
+        }
+        // 맵에서 줍는 물건과 공중 투하 (19 문서 5.2절)
+        case 'propBroken':
+          out.push({ id: 'supply_break', ...place(ev.x, ev.y) });
+          break;
+        case 'supplyPicked': {
+          out.push({ id: 'supply_pick' });
+          const id = SUPPLY_USE[String(ev.kind)];
+          if (id) out.push({ id });
+          break;
+        }
+        case 'airdropCalled':
+          out.push({ id: 'supply_call' });
+          break;
+        case 'airdropLanded':
+          out.push({ id: 'supply_land', ...place(ev.x, ev.y) });
+          break;
+        case 'supplyOpened':
+          out.push({ id: 'supply_open' });
           break;
         case 'tacticLaunch': {
           const id = TACTIC_LAUNCH[String(ev.id)];
@@ -1014,11 +1135,20 @@ export class RunAudioDirector {
           if (id) out.push({ id });
           break;
         }
-        case 'squadVolley': {
-          const shot = ev.shot ?? 1;
-          out.push({ id: 'squad_volley', rate: 1 + VOLLEY_STEP * (shot - 1), ...(shot === ev.of ? { gain: VOLLEY_LAST_GAIN } : {}) });
+        // 지원의 폭발은 전술 폭발과 간격을 나눠 쓰지 않는다 (묻히지 않게). 상자의 충격은 squadSupply 가 낸다
+        case 'squadBlast': {
+          const blast = SUPPORT_BLAST[String(ev.src)];
+          if (!blast) break;
+          const at = place(ev.x, ev.y);
+          out.push({ id: blast[0], ...at, rate: blast[1], gain: (at.gain ?? 1) * blast[2] });
           break;
         }
+        case 'squadGun':
+          out.push({ id: 'squad_gun', ...place(ev.x, ev.y) });
+          break;
+        case 'squadSupply':
+          out.push({ id: 'squad_crate', ...place(ev.x, ev.y) });
+          break;
         case 'commandOrder': {
           const id = ORDER_SOUND[String(ev.id)];
           if (id) out.push({ id, ...place(ev.x, ev.y) });
@@ -1145,9 +1275,7 @@ export class RunAudioDirector {
           if (!id || (ev.abilityId === 'support_combat_stim' && wards.has(ev.index))) break;
           const s = soldierAt(ev.index);
           const req: SoundRequest = { id, ...place(ev.x ?? s?.x, ev.y ?? s?.y) };
-          if (ev.abilityId === 'assault_spearhead') req.rate = SPEARHEAD_RATE;
-          else if (ev.abilityId === 'assault_hit_and_run') req.rate = HIT_AND_RUN_RATE;
-          else if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
+          if (ev.abilityId === 'sniper_chain_shot') req.rate = comboRate(this.chain.next(time));
           out.push(req);
           break;
         }

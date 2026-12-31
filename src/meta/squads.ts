@@ -5,6 +5,7 @@ import { sortiePoints, squadLevel } from '../content/squadLevels';
 import { SQUAD_SPECIALTIES, findSquadSpecialty, type SquadSpecialtyId } from '../content/squadSpecialties';
 import { OFFICER_MIN_RANK, type MissionReport, type RankIndex, type SquadPlan } from '../squad/contract';
 import { squadLeader } from './campaign';
+import { stageIndex } from './sortiePick';
 import type { CampaignState, MetaResult, SquadRecord } from './types';
 
 type Ranked = { id: string; rank: RankIndex };
@@ -129,6 +130,20 @@ export function assignToSquad(campaign: CampaignState, soldierId: string, squadI
   leaveSquad(c, soldierId);
   if (squadId !== null) c.squads.find((q) => q.id === squadId)!.memberIds.push(soldierId);
   return { ok: true, campaign: c };
+}
+
+/** 빈자리를 예비 인원으로 채운다: 덜 지친 단계 먼저, 그다음 계급이 높은 순. 부상으로 쉬는 대원도 넣는다(소속은 회복을 막지 않는다) */
+export function fillSquad(campaign: CampaignState, squadId: string): MetaResult<{ added: string[] }> {
+  const squad = campaign.squads.find((q) => q.id === squadId);
+  if (!squad) return { ok: false, error: 'unknown_squad' };
+  const room = SQUAD_ROSTER.capacity - squad.memberIds.length;
+  if (room <= 0) return { ok: false, error: 'squad_full' };
+  const reserve = campaign.roster.filter((s) => !squadOf(campaign.squads, s.id) && !campaign.activeMission?.squadIds.includes(s.id));
+  const idx = (s: (typeof reserve)[number]): number => Number(s.status !== 'ready') * 10 + stageIndex(s.fatigue);
+  const added = reserve.sort((a, b) => idx(a) - idx(b) || b.rank - a.rank).slice(0, room).map((s) => s.id);
+  const c = structuredClone(campaign);
+  c.squads.find((q) => q.id === squadId)!.memberIds.push(...added);
+  return { ok: true, campaign: c, added };
 }
 
 /** 분대에서 뺀다 (복사본에만). 전사·해고·전출. 임명한 분대장이었으면 자동으로 돌아간다 */

@@ -608,7 +608,10 @@
 }
 
 .class-badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   padding: 1px 4px;
   font-family: var(--mono);
   font-size: 11px;
@@ -624,6 +627,18 @@
 
 .cls-assault {
   color: #ff8a5c;
+}
+
+.cls-infantry {
+  color: #c8d46a;
+}
+
+.cls-rocketeer {
+  color: #ff8fb0;
+}
+
+.cls-engineer {
+  color: #c79bff;
 }
 
 .cls-heavy {
@@ -1710,6 +1725,18 @@
 
 .class-card[data-class='assault'] {
   border-left-color: #ff8a5c;
+}
+
+.class-card[data-class='infantry'] {
+  border-left-color: #c8d46a;
+}
+
+.class-card[data-class='rocketeer'] {
+  border-left-color: #ff8fb0;
+}
+
+.class-card[data-class='engineer'] {
+  border-left-color: #c79bff;
 }
 
 .class-card[data-class='heavy'] {

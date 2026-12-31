@@ -34,6 +34,11 @@ export const PLACE_NAMES: Readonly<Record<PlaceId, string>> = {
 
 export const PLACE_IDS = Object.keys(PLACE_NAMES) as PlaceId[];
 
+/** 장소 배치 시드: 같은 런 시드라도 장소마다 배치가 달라지게 섞는다. 게임 RNG 는 건드리지 않는다 */
+export function sceneSeed(place: PlaceId, runSeed: number): number {
+  return hash3(runSeed, PLACE_IDS.indexOf(place), 0x7e11a) | 0;
+}
+
 /** 스토리 챕터 id → 장소 (src/content/missions.ts STORY_MISSIONS 의 chapterId·region 과 맞춘다) */
 export const CHAPTER_PLACES: Readonly<Record<string, PlaceId>> = {
   'ch1-first-signal': 'suburb',
@@ -72,6 +77,7 @@ type PlaceInput = Pick<MissionOffer, 'story' | 'chapterId' | 'origin' | 'region'
 export function placeForMission(m: PlaceInput, seed: number): PlaceId {
   if (m.story && m.chapterId && CHAPTER_PLACES[m.chapterId]) return CHAPTER_PLACES[m.chapterId];
   if (m.origin === 'crash' || m.origin === 'debris') return m.origin;
+  if (m.origin === 'grounded') return 'crash'; // 바닥은 실내 맵이 그린다. 환경음과 표시가 쓰는 장소
   if (m.origin === 'landed') return 'farmland'; // 외딴 농지에 내려앉은 비행체 (눌린 원형 무늬)
   // region 은 "지역 · 현장명" 또는 현장명이다
   const site = REGIONS.find((r) => m.region.endsWith(r.name));

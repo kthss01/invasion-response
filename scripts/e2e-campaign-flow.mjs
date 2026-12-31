@@ -178,6 +178,7 @@ check('굴착 완료는 감시를 멈추지 않는다', quiet.ok, JSON.stringify
 const toast = page.locator('.command-screen .news-toast', { hasText: '굴착 완료' });
 check('위쪽에 소식 알림이 뜬다', (await toast.count()) >= 1);
 await page.evaluate(() => (window.__sl.app.flow.clock.running = false));
+check('지구본 아래 진행 띠에 끝난 굴착이 뜬다', (await page.locator('.pstrip .pchip.is-done').count()) >= 1, await page.locator('.pstrip-open').innerText());
 await shot('8-news-toast');
 await page.locator('[data-list-tab="news"]').click();
 const rows = page.locator('.news-list .news-btn');
@@ -201,6 +202,42 @@ await page.locator('[data-list-tab="ops"]').click();
 check('읽은 소식은 수에서 빠진다', (await page.locator('[data-list-tab="news"] .count').innerText()) === '0');
 await toast.first().waitFor({ state: 'detached', timeout: 15000 }).catch(() => {});
 check('알림은 잠시 뒤 사라진다', (await toast.count()) === 0);
+
+// ---------- 진행 상황 화면 (결정 118): 끝나는 순서, 놀고 있는 자리, 서둘러 끝내기 ----------
+await page.evaluate(() => {
+  const f = window.__sl.app.flow;
+  const c = structuredClone(f.campaign);
+  const [a, b] = c.base.cells.filter((x) => !x.excavated);
+  c.base.jobs = [
+    { id: 9002, kind: 'excavate', floor: b.floor, col: b.col, days: 4, daysLeft: 4, active: true, paid: { funds: 0, items: {} } },
+    { id: 9003, kind: 'excavate', floor: a.floor, col: a.col, days: 2, daysLeft: 2, active: true, paid: { funds: 0, items: {} } },
+  ];
+  c.materials.sample = 200;
+  f.campaign = c;
+});
+await page.locator('.pstrip-open').click();
+const pg = page.locator('.pg-screen');
+const digs = pg.locator('.pg-row.kind-dig');
+const digDays = await digs.locator('.pg-left').allInnerTexts();
+check('진행 상황: 먼저 끝나는 일이 위에 있다', digDays.join() === '2일,4일', digDays.join());
+check('진행 상황: 막 끝난 일이 보인다', (await pg.locator('.pg-fin').count()) >= 1);
+const rushBtn = digs.first().locator('.rush-btn');
+const rushSays = await rushBtn.innerText();
+const [, cost, after] = /자금 (\d+)[^]*남는 양 (\d+)/.exec(rushSays) ?? [];
+check('서두르기 단추에 값과 남는 양이 먼저 보인다', Number(cost) > 0 && Number(cost) + Number(after) === 200, rushSays.replace(/\s+/g, ' '));
+await shot('10-progress');
+await rushBtn.click();
+const rushed = await page.evaluate(() => ({ funds: window.__sl.app.flow.campaign.materials.sample, jobs: window.__sl.app.flow.campaign.base.jobs.map((j) => j.id) }));
+check('누르면 값만큼 내고 바로 끝난다', rushed.funds === Number(after) && rushed.jobs.join() === '9002', JSON.stringify(rushed));
+await page.keyboard.press('Escape');
+check('Esc → 지구본으로', !(await pg.isVisible()) && (await page.locator('.command-screen').isVisible()));
+await page.keyboard.press('p');
+await digs.first().locator('.pg-row-main').click();
+await page.waitForTimeout(300);
+check('일을 누르면 그 화면(기지 건설)으로 간다', (await page.locator('.nav-item.active').getAttribute('data-tab')) === 'hub' && !(await pg.isVisible()));
+await page.locator('.nav-item').first().click();
+await page.waitForTimeout(300);
+await clearCards(page);
 await page.evaluate(() => {
   const f = window.__sl.app.flow;
   const c = structuredClone(f.campaign);

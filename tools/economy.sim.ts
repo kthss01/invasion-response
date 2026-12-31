@@ -1,7 +1,7 @@
 // 자원 경제 측정 도구 (결정 51, 리뷰 2026-12-19 7.4). 고정 시드 캠페인을 메타 규칙으로 자동 진행하며
 // 3·5·10번째 작전과 한 달(30일) 시점의 자원 수입·지출, 자원이 모자라 못 한 연구·제작을 장부로 남긴다.
 // 실행: npm run sim:economy  (환경 변수: SEEDS=10 SEED0=1 MISSIONS=14 MAX_DAY=없음 SCENARIO=base|fail2|noair|wound|harsh OUT=결과 파일. 시드 10개 약 4초)
-//   결정 91 인원 측정: SCENARIO=battle BATTLE=level-sim 원자료(쉼표로 여럿) CELL_WOUND='{"downed":3}' SQUAD_POLICY=fixed|pair RECRUIT_POLICY=on ROSTER_GOAL=12 RESCUED=3.
+//   결정 91 인원 측정: SCENARIO=battle BATTLE=level-sim 원자료(쉼표로 여럿) CELL_WOUND='{"downed":3}' SQUAD_POLICY=fixed|pair|shift TEAM=10 RECRUIT_POLICY=on ROSTER_GOAL=12 RESCUED=3.
 //   결과의 "인원" 구역에 출격 때 나갈 수 있던 대원 수, 4명을 못 채운 출격, 작전이 있는데 아무도 못 나간 날이 나온다
 //   SCENARIO=wound: 성공할 때마다 분대원 하나가 부상(돌아가며), 8번째 작전마다 철수하며 한 명 전사 [가정]. 하한 측정용
 // - 지상 런은 돌리지 않는다(1분 안팎 제한). 현장 획득(materialsGained)은 레벨 디자인 측정 도구(scripts/level-sim.mjs, 표준 봇,
@@ -22,8 +22,10 @@ import { findItem } from '../src/content/items';
 import { FATIGUE, FATIGUE_STAGES, fatigueStage } from '../src/content/fatigue';
 import { AIR_RUN } from '../src/content/airWaves';
 import { CHAPTERS } from '../src/content/chapters';
+import { SQUAD_ROSTER } from '../src/content/squads';
 import { gunItemId } from '../src/content/guns';
 import { RESEARCH, findResearch } from '../src/content/research';
+import { COMBAT_CLASSES } from '../src/content/classes';
 import { SQUAD_SIZE, type CombatClassId, type MissionOffer, type MissionReport, type RunLaunch, type SoldierRecord, type SoldierRunResult } from '../src/squad/contract';
 import {
   airLaunchFor,
@@ -49,6 +51,7 @@ import {
   hasRank,
   loadoutGun,
   nextSquadUpgrade,
+  pickSortie,
   upgradeSquadSize,
   weaponTierUnlocked,
   type CampaignState,
@@ -57,14 +60,20 @@ import { canDeploy } from '../src/meta/enhance';
 import { RECRUITMENT } from '../src/content/recruitment';
 import { RESCUE_RULES, RESCUE_SUPPORT } from '../src/content/rescue';
 import { HP_CELLS_BALANCE } from '../src/content/healthCells';
-import { chooseClass, pendingClassChoices } from '../src/meta/promotion';
+import { chooseAbility, chooseClass, pendingAbilityChoices, pendingClassChoices } from '../src/meta/promotion';
+import { setSquadSpecialty } from '../src/meta/squads';
+import { SQUAD_SPECIALTY_IDS } from '../src/content/squadSpecialties';
 import { craftableItems } from '../src/meta/equipment';
 import { WOUND, nextStoryMission } from '../src/meta/missions';
 import { alienStage } from '../src/meta/air';
+import { researchRate } from '../src/meta/research';
+import { rushFinish, rushQuote, type RushTarget } from '../src/meta';
 import { satelliteCapacity, satellitesInUse, type StrategyEvent } from '../src/meta/strategy';
 
 const SEEDS = Number(process.env.SEEDS ?? 10);
 const SEED0 = Number(process.env.SEED0 ?? 1);
+/** 작전마다 이른 분대 레벨 [가정]. 분대의 누적 레벨이 이것으로 쌓인다 */
+const BATTLE_LEVEL = Number(process.env.BATTLE_LEVEL ?? 12);
 /** 격추 가운데 공중 폭파의 비율 [가정] */
 const BREAKUP = Number(process.env.BREAKUP ?? 0.3);
 /** 잔해 지대에서 필요한 수를 넘겨 주운 조각의 합금: 봇이 7~8개에서 돌아선다 (2.4개 × 4, 검토 기록 42번) */
@@ -76,8 +85,9 @@ const MAX_DAY = Number(process.env.MAX_DAY ?? Infinity);
 const TRACK_UNLOCKS = ['tier:laser', 'tier:pulse', 'analysis:rare'];
 /** base = 기본, fail2 = 두 번째 작전 전멸, noair = 요격하지 않음 */
 const SCENARIO = process.env.SCENARIO ?? 'base';
-/** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, pair = 여섯 명씩 두 분대를 번갈아, squad = 앞 6명 분대에서 탈진한 대원만 교대 (16 문서 피로도 측정) */
+/** 분대 고르기: fixed = 늘 명단 앞 대원, rotate = 덜 지친 대원부터, rest = 앞 대원이 탈진하면 쉰다, pair = 여섯 명씩 두 분대를 번갈아, squad = 앞 6명 분대에서 탈진한 대원만 교대, shift = 앞 TEAM(기본 10)명 분대에서 출격 준비의 자동 채움이 고르는 대로 (16 문서 피로도 측정) */
 const SQUAD_POLICY = process.env.SQUAD_POLICY ?? 'fixed';
+const TEAM = Number(process.env.TEAM ?? SQUAD_ROSTER.capacity);
 /** 일반 모집(결정 84): off 쓰지 않음 · on 명단이 ROSTER_GOAL(10명)보다 적으면 신청 */
 const RECRUIT_POLICY = process.env.RECRUIT_POLICY ?? 'off';
 const staffing = { sorties: 0, short: 0, roster: 0, spent: 0 };
@@ -163,7 +173,7 @@ const RES = ['sample', 'alloy', 'core', 'fragment', 'rare', 'ufoPower', 'ufoNav'
 type Res = (typeof RES)[number];
 type Bag = Partial<Record<Res, number>>;
 
-const CLASSES: CombatClassId[] = ['assault', 'heavy', 'sniper', 'support'];
+const CLASSES: readonly CombatClassId[] = COMBAT_CLASSES;
 /** 분대원 장비 목표 (앞부터 산다) */
 const WANT_ARMOR = ['armor_alloy', 'armor_reinforced'];
 const WANT_ITEMS = ['vest', 'scope'];
@@ -238,6 +248,8 @@ interface Snapshot {
   unlocks: Record<string, number>;
   kia: number;
   roster: number;
+  /** 지금까지 끝난 시설 · 굴착 · 연구, 서둘러 끝낸 횟수, 공사가 없던 날 · 연구가 없던 날 */
+  pace: { built: number; dug: number; researched: number; rushed: number; idleBuild: number; idleLab: number; scientists: number; rate: number };
 }
 
 /**
@@ -293,6 +305,11 @@ interface Run {
   unlockDay: Record<string, number>;
   /** 전사 누계 */
   kia: number;
+  rushed: number;
+  idleBuild: number;
+  idleLab: number;
+  /** 놀고 있는지 센 마지막 날 */
+  idleDay: number;
 }
 
 function trackUnlocks(r: Run): void {
@@ -320,6 +337,7 @@ function squadIds(c: CampaignState): string[] {
     const spent = (s: (typeof six)[number]): number => Number(fatigueStage(s.fatigue).id === 'exhausted');
     return six.sort((a, b) => spent(a) - spent(b)).slice(0, c.squadSize).map((s) => s.id);
   }
+  if (SQUAD_POLICY === 'shift') return pickSortie(c.roster.slice(0, TEAM).filter(canDeploy), c.squadSize).map((s) => s.id);
   return ready.slice(0, c.squadSize).map((s) => s.id);
 }
 
@@ -330,6 +348,9 @@ function needsRest(c: CampaignState, ids: string[]): boolean {
 
 /** 출격 때의 피로 단계별 인원 (모든 캠페인 합계) */
 const sortieFatigue: Record<string, number> = { fresh: 0, tired: 0, exhausted: 0 };
+/** 출격 때 피로의 합과, 출격 인원 수별 단계 (분대가 커질수록 교대할 사람이 준다) */
+let fatigueSum = 0;
+const bySize: Record<number, Record<string, number>> = {};
 
 /** 쓸 만한 장비: 기본 아닌 방어구, 재래식 아닌 총, 조끼·조준경·확장 탄창 (분대원 하나의 개수) */
 const USEFUL_ITEMS = new Set(['vest', 'scope', 'extended_mag']);
@@ -378,6 +399,8 @@ function tryBuild(r: Run, id: FacilityId): boolean {
       if (q.shortages.some((x) => x.kind === 'funds')) r.blockedCraft.add(`시설:${id}`);
     }
   }
+  // 지을 칸이 이미 비어 있으면 더 파지 않는다 (자금만 모자란 때)
+  if (c.base.cells.some((x) => x.excavated && !x.facility && x.col !== SHAFT_COL && !c.base.jobs.some((j) => j.floor === x.floor && j.col === x.col))) return false;
   if (digAt && !c.base.jobs.some((j) => j.kind === 'excavate')) {
     const before = have(c);
     const res = excavateCell(c, digAt[0], digAt[1]);
@@ -418,6 +441,58 @@ function openNextFloor(r: Run): boolean {
   return false;
 }
 
+/** 건설 정책 (결정 118): gate = 스토리 관문과 장교 훈련 시설만, free = 자금이 남으면 도움이 되는 시설도 차례로 짓는다 (사람에 가깝다) */
+const BUILD_POLICY = process.env.BUILD ?? 'gate';
+const FREE_BUILDS: readonly FacilityId[] = ['lab', 'uplink', 'workshop', 'foundry', 'lab', 'gene-lab', 'workshop', 'uplink', 'mech-lab', 'psi-lab', 'lab'];
+
+function buildFree(r: Run): void {
+  if (BUILD_POLICY !== 'free' || r.c.base.jobs.length > 0) return;
+  const left = new Map<FacilityId, number>();
+  for (const x of r.c.base.cells) if (x.facility) left.set(x.facility, (left.get(x.facility) ?? 0) + 1);
+  for (const f of FREE_BUILDS) {
+    const n = left.get(f) ?? 0;
+    if (n > 0) {
+      left.set(f, n - 1);
+      continue;
+    }
+    const q = quoteBuildFacility(r.c, 1, 0, f);
+    if (q.shortages.some((x) => x.kind === 'research' || x.kind === 'scientists' || x.kind === 'engineers' || x.kind === 'material')) continue;
+    if (r.c.materials.sample < q.funds + 40) return;
+    if (q.shortages.some((x) => x.kind === 'power')) tryBuild(r, 'power');
+    else tryBuild(r, f);
+    return;
+  }
+}
+
+/** 서둘러 끝내기 (결정 118): RUSH=숫자면 내고도 그만큼 남을 때마다 진행 중인 공사와 연구를 바로 끝낸다 (돈을 다 여기에 쓰는 사람) */
+const RUSH_KEEP = process.env.RUSH === undefined ? null : Number(process.env.RUSH);
+
+function rushAll(r: Run): boolean {
+  if (RUSH_KEEP === null) return false;
+  const targets: RushTarget[] = [...(r.c.research.active ? [{ kind: 'research' as const, id: r.c.research.active }] : []), ...r.c.base.jobs.map((j) => ({ kind: 'base' as const, id: j.id }))];
+  for (const t of targets) {
+    const q = rushQuote(r.c, t);
+    if (!q || q.after < RUSH_KEEP) continue;
+    const before = have(r.c);
+    const res = rushFinish(r.c, t);
+    if (!res.ok) continue;
+    book(r.ledger, '서둘러 끝내기', before, have(res.campaign));
+    r.c = res.campaign;
+    r.rushed += 1;
+    return true;
+  }
+  return false;
+}
+
+/** 하루에 한 번, 공사나 연구가 비어 있었는지 센다 */
+function countIdle(r: Run): void {
+  if (r.c.day <= r.idleDay) return;
+  const days = r.c.day - r.idleDay;
+  r.idleDay = r.c.day;
+  if (r.c.base.jobs.length === 0) r.idleBuild += days;
+  if (!r.c.research.active) r.idleLab += days;
+}
+
 function gateMissing(c: CampaignState): string {
   const n = nextStoryMission(c);
   if (!n) return '완료';
@@ -431,6 +506,19 @@ function basePhase(r: Run): void {
   let c = r.c;
   for (const id of pendingClassChoices(c)) {
     const res = chooseClass(c, id, CLASSES[hash(id) % CLASSES.length]);
+    if (res.ok) c = res.campaign;
+  }
+  // 진급 스킬은 갈래를 시드마다 섞어 고르고, 분대 특기는 시드마다 하나씩 돌려 쓴다 (--launches 로 싸움을 잴 때 실제 분대가 되게)
+  for (const { id } of c.roster) {
+    for (let s = c.roster.find((x) => x.id === id)!, open = pendingAbilityChoices(s); open.length > 0; s = c.roster.find((x) => x.id === id)!, open = pendingAbilityChoices(s)) {
+      const res = chooseAbility(c, id, open[hash(`${c.seed}:${id}:${open[0].id}`) % open.length].id);
+      if (!res.ok) break;
+      c = res.campaign;
+    }
+  }
+  const specialty = SQUAD_SPECIALTY_IDS[c.seed % SQUAD_SPECIALTY_IDS.length];
+  if (c.squads[0].specialty !== specialty) {
+    const res = setSquadSpecialty(c, c.squads[0].id, specialty);
     if (res.ok) c = res.campaign;
   }
   // 연구: 진행 중이 없으면 우선순위대로 시작. 재료 부족(blocked)은 기록
@@ -520,6 +608,7 @@ function basePhase(r: Run): void {
       } else if (res.error === 'not_enough_materials') r.blockedCraft.add(`squad-size-${up.size}`);
     }
   }
+  buildFree(r);
   c = r.c;
   // 장비: 분대원마다 방어구 → 소형 장비. 다음 연구(대기 중인 첫 연구)의 재료는 남긴다. 영입은 무료라 모집비는 남기지 않는다
   const reserve = 0;
@@ -573,6 +662,8 @@ function basePhase(r: Run): void {
     }
   }
   r.c = c;
+  // 서두른 만큼 새 일이 바로 시작되므로 다시 정한다
+  if (rushAll(r)) basePhase(r);
 }
 
 const PRIORITY: Record<string, number> = { story: 0, landed: 1, crash: 1, debris: 1, terror: 2, council: 3, supply: 4, salvage: 4, rescue: 4, abduction: 5 };
@@ -671,6 +762,7 @@ function fakeReport(r: Run, c: CampaignState, offer: MissionOffer, ids: string[]
     soldiers: ids.map((id, i) => ({ id, outcome: battle ? 'ok' : soldierOutcome(r, outcome, i, ids.length), kills: 45, damageTaken: 60, downedCount: 0, shotsFired: 400, shotsHit: 220, ...(battle ? battleSoldier(battle, i, hash(offer.id) % battle.fates.length) : {}) })),
     materialsGained: { sample: Math.round(loot.sample * half), alloy: Math.round((loot.alloy + (offer.origin === 'debris' ? DEBRIS_EXTRA_ALLOY : 0)) * half), ...(core > 0 ? { core } : {}) },
     timeSec: 300,
+    squadLevel: BATTLE_LEVEL,
     loot: { killsByEnemy: {}, explosiveKillsByEnemy: {}, captives: [], items },
     ...(offer.kind === 'rescue' ? { rescue: { total: 4, boarded: outcome === 'success' ? [0, 1, 2].slice(0, RESCUED) : [], lost: 0 } } : {}),
   };
@@ -699,6 +791,16 @@ function snapshot(r: Run, label: string): Snapshot {
     unlocks: { ...r.unlockDay },
     kia: r.kia,
     roster: r.c.roster.length,
+    pace: {
+      built: r.c.base.cells.filter((x) => x.facility).length,
+      dug: r.c.base.cells.filter((x) => x.excavated).length,
+      researched: r.c.research.done.length,
+      rushed: r.rushed,
+      idleBuild: r.idleBuild,
+      idleLab: r.idleLab,
+      scientists: r.c.staffing.scientists,
+      rate: researchRate(r.c),
+    },
     stage: alienStage(r.c),
     threat: r.lastThreat,
     panic: r.c.strategy.regions.reduce((a, x) => a + x.panic, 0) / r.c.strategy.regions.length,
@@ -724,6 +826,10 @@ function runCampaign(seed: number): Snapshot[] {
     coreCarry: 0,
     unlockDay: {},
     kia: 0,
+    rushed: 0,
+    idleBuild: 0,
+    idleLab: 0,
+    idleDay: 0,
   };
   const snaps: Snapshot[] = [];
   const dayTaken = new Set<number>();
@@ -741,6 +847,7 @@ function runCampaign(seed: number): Snapshot[] {
   basePhase(r);
   while (r.missions < MISSIONS && r.c.day < MAX_DAY && guard++ < 3000) {
     trackUnlocks(r);
+    countIdle(r);
     // 작전이 있으면 출격, 없으면 하루 감시
     const offer = pickMission(r.c, storyFrom);
     const ids = squadIds(r.c);
@@ -764,7 +871,13 @@ function runCampaign(seed: number): Snapshot[] {
         staffing.sorties += 1;
         staffing.short += ids.length < ch.campaign.squadSize ? 1 : 0;
         staffing.roster += ch.campaign.roster.length;
-        for (const id of ids) sortieFatigue[fatigueStage(ch.campaign.roster.find((s) => s.id === id)?.fatigue).id] += 1;
+        for (const id of ids) {
+          const f = ch.campaign.roster.find((s) => s.id === id)?.fatigue;
+          const stage = fatigueStage(f).id;
+          sortieFatigue[stage] += 1;
+          fatigueSum += f ?? 0;
+          (bySize[ch.campaign.squadSize] ??= { fresh: 0, tired: 0, exhausted: 0 })[stage] += 1;
+        }
         const squad = ch.launch.squad;
         const tiers: Record<string, number> = {};
         for (const m of squad) tiers[m.loadout.weaponTier] = (tiers[m.loadout.weaponTier] ?? 0) + 1;
@@ -862,7 +975,8 @@ it('자원 경제 측정', () => {
     '현장 획득은 작전 종류 × 경과 개월 실측 표(FIELD_LOOT), 공중전은 70% 격추 가정이다. 상대 비교용.',
   ];
   const flown = Object.values(sortieFatigue).reduce((a, b) => a + b, 0);
-  rows.push('', `분대 정책 ${SQUAD_POLICY}: 출격 때 피로 단계 ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((sortieFatigue[d.id] / Math.max(1, flown)) * 100)}%`).join(', ')} (연인원 ${flown}명)`);
+  rows.push('', `분대 정책 ${SQUAD_POLICY}: 출격 때 피로 단계 ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((sortieFatigue[d.id] / Math.max(1, flown)) * 100)}%`).join(', ')} (연인원 ${flown}명, 평균 피로 ${(fatigueSum / Math.max(1, flown)).toFixed(0)})`);
+  for (const [n, k] of Object.entries(bySize)) rows.push(`- 출격 ${n}명일 때: ${FATIGUE_STAGES.map((d) => `${d.name} ${Math.round((k[d.id] / Math.max(1, Object.values(k).reduce((a, b) => a + b, 0))) * 100)}%`).join(', ')}`);
   rows.push(`일반 모집 ${RECRUIT_POLICY}: 인원이 모자란 채 출격 ${Math.round((staffing.short / Math.max(1, staffing.sorties)) * 100)}%, 출격 때 명단 평균 ${(staffing.roster / Math.max(1, staffing.sorties)).toFixed(1)}명, 신청 캠페인당 ${(staffing.spent / SEEDS).toFixed(1)}회`);
   const pc = (a: number, b: number): string => `${Math.round((a / Math.max(1, b)) * 100)}%`;
   const readyKeys = Object.keys(crew.ready).map(Number).sort((a, b) => a - b);
@@ -896,6 +1010,20 @@ it('자원 경제 측정', () => {
     const median = got.length * 2 >= finals.length ? got[Math.ceil(finals.length / 2) - 1] : undefined;
     rows.push(`- ${id}: ${days.map((d) => d ?? '-').join(' ')} (해금 ${got.length}/${finals.length}, 중앙값 ${median ?? '-'}일, 마지막 날짜 ${finals.map((f) => f.day).join(' ')})`);
   }
+  // 한 달의 속도 (결정 118): 작전 몇 번 사이에 공사와 연구가 몇 개 끝나는가
+  rows.push('', `## 한 달의 속도 (건설 정책 ${BUILD_POLICY})`, '', '| 달 | 작전 | 끝난 시설 | 끝난 굴착 | 끝난 연구 | 스토리 | 남은 자금 | 공사 없는 날 | 연구 없는 날 | 서두름 | 과학자 | 하루 연구량 |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
+  DAY_SNAPS.forEach((d, i) => {
+    const at = (day: number): Snapshot[] => all.map((a) => a.find((x) => x.label === `${day}일`)).filter((x): x is Snapshot => !!x);
+    const now = at(d);
+    const prev = i > 0 ? at(DAY_SNAPS[i - 1]) : [];
+    if (now.length === 0) return;
+    const mean = (xs: Snapshot[], f: (x: Snapshot) => number): number => (xs.length ? xs.reduce((a, x) => a + f(x), 0) / xs.length : 0);
+    // 첫 달은 시작할 때 있던 칸을 뺀다
+    const start = newCampaign(SEED0).base.cells;
+    const base = { built: start.filter((x) => x.facility).length, dug: start.filter((x) => x.excavated).length };
+    const diff = (f: (x: Snapshot) => number, first = 0): string => (mean(now, f) - (prev.length ? mean(prev, f) : first)).toFixed(1);
+    rows.push(`| ~${d}일 | ${diff((x) => x.missions)} | ${diff((x) => x.pace.built, base.built)} | ${diff((x) => x.pace.dug, base.dug)} | ${diff((x) => x.pace.researched)} | ${mean(now, (x) => x.story).toFixed(1)}장 | ${mean(now, (x) => x.have.sample).toFixed(0)} | ${diff((x) => x.pace.idleBuild)} | ${diff((x) => x.pace.idleLab)} | ${diff((x) => x.pace.rushed)} | ${mean(now, (x) => x.pace.scientists).toFixed(1)} | ${mean(now, (x) => x.pace.rate).toFixed(0)} |`);
+  });
   for (const label of [...SNAP_AT.map((n) => `작전 ${n}`), ...DAY_SNAPS.map((d) => `${d}일`)]) {
     const snaps = all.map((a) => a.find((x) => x.label === label)).filter((x): x is Snapshot => !!x);
     if (snaps.length === 0) continue;

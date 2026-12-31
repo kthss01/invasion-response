@@ -124,22 +124,22 @@ describe('편대 결과 반영', () => {
 });
 
 describe('요격기 제작 (06 5.3)', () => {
-  it('자금을 내고 7일 뒤 새 기체와 조종사가 온다. 저장·불러오기를 거쳐도 결과가 같다', () => {
+  it('자금을 내고 4일 뒤 새 기체와 조종사가 온다. 저장·불러오기를 거쳐도 결과가 같다', () => {
     const c = newCampaign(7);
     c.materials.sample = 500;
     const cost = interceptorOrderCost(c, INTERCEPTOR_ORDERS.interceptor).sample!;
     const o = ok(orderInterceptor(c, 'interceptor')).campaign;
     expect(o.materials.sample).toBe(500 - cost);
-    expect(o.interceptorOrders).toMatchObject([{ hullType: 'interceptor', daysLeft: 7 }]);
+    expect(o.interceptorOrders).toMatchObject([{ hullType: 'interceptor', daysLeft: 4 }]);
     const saved = parseSave(serializeSave(o, NOW));
     expect(saved.status === 'success' && saved.campaign).toEqual(o);
-    expect(ok(passDays(o, 6)).campaign.interceptors).toHaveLength(2);
-    const done = ok(passDays(o, 7)).campaign;
+    expect(ok(passDays(o, 3)).campaign.interceptors).toHaveLength(2);
+    const done = ok(passDays(o, 4)).campaign;
     expect(done.interceptorOrders).toEqual([]);
     expect(done.interceptors[2]).toMatchObject({ id: 'icpt_3', hullType: 'interceptor', weaponPart: 'air-cannon', missilePart: 'air-missile', status: 'ready' });
     expect(done.pilots[2]).toMatchObject({ id: 'pilot_3', interceptorId: 'icpt_3', status: 'ready' });
     expect(new Set(done.pilots.map((p) => p.callsign)).size).toBe(3);
-    if (saved.status === 'success') expect(ok(passDays(saved.campaign, 7)).campaign).toEqual(done);
+    if (saved.status === 'success') expect(ok(passDays(saved.campaign, 4)).campaign).toEqual(done);
   });
 
   it('기체를 잃은 뒤에는 남은 파일럿이 새 기체를 타고, 잃은 기체의 번호를 다시 쓰지 않는다', () => {

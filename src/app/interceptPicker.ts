@@ -4,6 +4,9 @@
 // 모양은 지휘소 사건 카드(command.css 의 cmd-modal·event-card·ev-opt)를 그대로 쓴다.
 import './interceptPicker.css';
 import { AIR_MISSILES, AIR_WEAPONS, HULLS, resolveLoadout } from '../content/aircraft';
+import type { WingGap } from '../meta';
+import { wingGapList, wingSeats } from '../presentation/hangar/wingSeats';
+import type { WingSeatView } from '../presentation/hangar/model';
 import type { InterceptorRecord, PilotRecord, UfoClass } from '../squad/contract';
 import { pilotSkillsText, pilotTitle } from '../presentation/air/pilotText';
 import { airThreat, airThreatText } from '../presentation/air/threatText';
@@ -23,8 +26,12 @@ export interface InterceptChoice {
   crew?: Readonly<Record<string, { pilot: PilotRecord | null; blocker: string | null }>>;
   /** 함께 출격할 수 있는 최대 기체 수 (결정 56, 메타 squadronLimit). 없으면 1 */
   limit?: number;
-  /** 다음 편대 자리를 여는 조건 안내. 모두 열렸으면 null */
-  limitHint?: string | null;
+  /** 처음 편성 (격납고에서 짜 둔 편대에서 나갈 수 있는 기체, 메타 launchWing) */
+  plan?: readonly string[];
+  /** 고른 기체를 앉힌 편대 자리 그림 (19 문서 8절) */
+  seats?(ids: readonly string[]): readonly WingSeatView[];
+  /** 열린 자리를 다 채우지 못하는 까닭과 푸는 곳 */
+  gaps?: readonly WingGap[];
 }
 
 /**
@@ -95,7 +102,7 @@ export class InterceptPicker {
     this.onPick = onPick;
     this.onHangar = onHangar ?? null;
     // 처음에는 출격 가능한 기체를 자리만큼 채워 둔다
-    this.squad = this.limit > 1 ? choice.interceptors.filter((i) => this.ready(i)).slice(0, this.limit).map((i) => i.id) : [];
+    this.squad = this.limit > 1 ? [...(choice.plan ?? choice.interceptors.filter((i) => this.ready(i)).map((i) => i.id))].slice(0, this.limit) : [];
     this.render();
     // 지휘소 화면의 키(Space 감시 진행 등)보다 먼저 받는다
     document.addEventListener('keydown', this.onKey, true);
@@ -115,6 +122,13 @@ export class InterceptPicker {
     const hp = choice.bossHpFrac < 1 ? ` · 남은 HP ${Math.round(choice.bossHpFrac * 100)}% (재교전)` : '';
     body.append(el('p', 'ev-lead', `접촉 종료까지 ${Math.max(0, Math.floor(choice.hoursLeft))}시간${hp}`));
     if (choice.ufoClass) body.append(this.threatLine(choice.ufoClass));
+    if (choice.seats) {
+      // 한 대만 나갈 때는 누르면 바로 출격하므로 잠긴 자리와 조건만 보인다
+      const lone = choice.plan?.[0];
+      body.append(wingSeats(choice.seats(wing ? this.squad : lone ? [lone] : []), wing ? { size: 'small', onSeat: (n) => this.tapSeat(n) } : { size: 'small' }));
+    }
+    const gaps = wing ? wingGapList(choice.gaps ?? []) : null;
+    if (gaps) body.append(gaps);
     const opts = el('div', 'buttons ev-options intercept-list');
     choice.interceptors.forEach((i, n) => opts.append(wing ? this.wingRow(i, n) : this.singleRow(i, n)));
     if (choice.interceptors.length === 0) body.append(el('p', 'ev-lead', '격납고에 기체가 없다. 격납고에서 새 요격기를 주문한다.'));
@@ -125,7 +139,6 @@ export class InterceptPicker {
       go.addEventListener('click', () => this.launch());
       opts.append(go);
     }
-    if (choice.limitHint) opts.append(el('small', 'intercept-hint', choice.limitHint));
     if (this.onHangar) {
       // 격납고에서 배치·장비를 바꾸고 돌아오면 앱이 이 창을 다시 연다 (결정 47)
       const hangar = el('button', 'ev-opt intercept-hangar', '격납고 (H) — 파일럿 배치·장비 교체');
@@ -195,6 +208,12 @@ export class InterceptPicker {
     lead.addEventListener('click', () => this.setSquad(makeLeader(this.squad, i.id, this.limit), i.id));
     row.append(b, lead);
     return row;
+  }
+
+  /** 자리를 누르면 그 기체를 뺀다. 빈자리면 아직 고르지 않은 첫 기체를 넣는다 */
+  private tapSeat(seat: number): void {
+    const id = this.squad[seat] ?? this.choice?.interceptors.find((i) => this.ready(i) && !this.squad.includes(i.id))?.id;
+    if (id) this.setSquad(toggleWing(this.squad, id, this.limit), id);
   }
 
   private setSquad(squad: string[], focusId: string): void {

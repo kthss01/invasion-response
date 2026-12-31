@@ -20,16 +20,18 @@ import { findPerk } from '../content/pilotPerks';
 import { legacyBaseLayout, syncStaffing } from './base';
 import { MATERIAL_IDS } from './campaign';
 import { refreshMissions } from './missions';
+import { shortenJobs } from './pace';
 import { parseBaseLayout } from './facilities';
 import { findStrategyRegion } from '../content/strategy';
 import { newStrategyState, parseStrategy, syncThreat } from './strategy';
 import { RESCUE_MISSION, findAptitude } from '../content/rescue';
 import { validateEnhance, validateEnhanceJobs } from './saveEnhance';
+import { migrateClassesV19 } from './saveClasses';
 import { migrateSquadsV18, validateFatigue, validateRecruitOrder, validateSquads } from './saveSquads';
 import { foundingSquads } from './squads';
 import type { CampaignState, InterceptorLoss, LeftBehind, MemorialEntry, MissionLogEntry, RescueCandidate, RescueState, UfoContactState } from './types';
 
-export const SCHEMA_VERSION = 18;
+export const SCHEMA_VERSION = 19;
 const PILOT_SKILL_MAX = PILOT_SKILL_EFFECT.max;
 /** 콘텐츠(장비·연구 ID 체계) 버전. 저장 호환에 영향을 주는 콘텐츠 변경 시 올린다. */
 export const CONTENT_VERSION = 'squad-meta-4';
@@ -41,7 +43,7 @@ export const SAVE_KEY = 'survivors-lab:save:campaign';
 /** 손상된 저장을 덮어쓰기 전에 원본을 옮겨 두는 키 */
 export const BACKUP_KEY = 'survivors-lab:save:campaign:backup';
 
-/** 현재 저장 형식 (schemaVersion 18: 분대 특기 specialty, 누적 점수 points, 임명한 분대장 leaderId (18 문서). 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
+/** 현재 저장 형식 (schemaVersion 19: 병과 일곱 종 (19 문서 2절). 18: 분대 특기 specialty, 누적 점수 points, 임명한 분대장 leaderId (18 문서). 17: 분대 배속 squads, 대원 피로 SoldierRecord.fatigue, 일반 모집 recruitOrder (16 문서). 16: 대원 강화 상태 SoldierRecord.enhance 와 강화 작업 enhanceJobs (강화 병사 09). 15: 구조 후보와 구조 요청 일정 rescue (결정 50). 14: 요격기 미사일 칸 missilePart (결정 56). 13: 요격기 파일럿 pilots (결정 47·48). 12: 캠페인 시계의 그날 시각 hour. 11: 병과 능력 두 갈래. 7: 전략층 strategy — 지역 공포·위성·월간 보고, 위협도는 호환 값. 6: 요격기·비행체 접촉 추가. 5: 개량 공방 foundry 추가. 4: 기지 건설 base 추가. 3: 연구 확장 — 연구량·대기열·크레딧, 연구 재료 stores, 날짜 day, 연구 인력 staffing) */
 export interface SaveFile {
   schemaVersion: typeof SCHEMA_VERSION;
   contentVersion: string;
@@ -123,6 +125,8 @@ export const MIGRATIONS: Readonly<Record<number, (data: Json) => Json>> = {
     const c = v17.campaign as Json;
     return { ...v17, schemaVersion: 18, campaign: { ...c, squads: migrateSquadsV18(c.squads) } };
   },
+  // 18 → 19: 병과 일곱 종 (19 문서 2.2) — 로켓 갈래의 중화기병은 로켓병이 되고, 사라지거나 옮겨 간 능력의 계급은 다시 고른다
+  18: (v18) => ({ ...v18, schemaVersion: 19, campaign: migrateClassesV19(v18.campaign as Json) }),
 };
 
 function migrateAirMissilesV14(c: Json): Json {
@@ -444,7 +448,7 @@ function materials(v: unknown, path: string): Partial<Record<(typeof MATERIAL_ID
   return out;
 }
 
-const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'heavy', 'sniper', 'support'];
+const CLASS_IDS: readonly ClassId[] = ['rookie', 'assault', 'infantry', 'rocketeer', 'heavy', 'sniper', 'support', 'engineer'];
 const RANK_IDS: readonly RankIndex[] = [0, 1, 2, 3, 4, 5, 6, 7];
 const TIERS: readonly WeaponTier[] = ['conventional', 'laser', 'pulse'];
 const KINDS: readonly MissionKind[] = ['recover', 'rescue', 'destroy', 'capture', 'eliminate', 'defend', 'defuse', 'escort', 'raid'];
@@ -468,7 +472,7 @@ function validateOffer(v: unknown, path: string): MissionOffer {
     seed: count(o.seed, `${path}.seed`),
   };
   if (o.chapterId !== undefined) offer.chapterId = str(o.chapterId, `${path}.chapterId`);
-  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'debris', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage', 'rescue'] as const, `${path}.origin`);
+  if (o.origin !== undefined) offer.origin = oneOf(o.origin, ['crash', 'debris', 'grounded', 'abduction', 'terror', 'council', 'landed', 'supply', 'salvage', 'rescue'] as const, `${path}.origin`);
   if (o.regionId !== undefined) {
     offer.regionId = str(o.regionId, `${path}.regionId`);
     if (!findStrategyRegion(offer.regionId)) fail(`${path}.regionId`);
@@ -787,6 +791,9 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
           }),
         }
       : {}),
+    // 짜 둔 편대와 명령 안내 (선택, 19 문서 8절): 잃은 기체는 빼고 읽는다
+    ...(Array.isArray(o.wingPlan) ? { wingPlan: [...new Set(o.wingPlan)].filter((k): k is string => typeof k === 'string' && arr(o.interceptors, 'interceptors').some((i) => (i as Json | null)?.id === k)) } : {}),
+    ...(o.wingBriefed === true ? { wingBriefed: true as const } : {}),
     pilots: arr(o.pilots, 'pilots').map((x, i) => validatePilot(x, `pilots[${i}]`)),
     strategy: parseStrategy(o.strategy, repaired, typeof o.day === 'number' ? o.day : 0) ?? fail('strategy'),
     // 첫 조우 기록 (선택, 03 4.2): 문자열이 아닌 항목은 버린다
@@ -820,11 +827,15 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   for (const [id, n] of Object.entries(obj(o.inventory, 'inventory'))) {
     const qty = count(n, `inventory.${id}`);
     const item = findItem(id);
-    if (!item || item.standard) {
+    if (item?.standard && item.gun) {
+      // 카빈이 기본 지급이 되었다 (19 문서 3절): 만들어 둔 재래식 카빈은 제작에 든 재료로 돌려준다
+      for (const [m, v] of Object.entries(GUN_CRAFT_COST.conventional)) c.materials[m as keyof typeof c.materials] += (v ?? 0) * qty;
+      if (qty > 0) repaired.push(`기본 지급이 된 ${item.name} ×${qty} → 제작 재료로 돌려줌`);
+    } else if (!item || item.standard) {
       quarantine(c, `item:${id}`, qty);
       repaired.push(`재고의 알 수 없는 장비 ${id} ×${qty} 격리`);
     } else if (qty > 0) {
-      c.inventory[id] = qty;
+      c.inventory[item.id] = (c.inventory[item.id] ?? 0) + qty; // 합쳐진 장비는 바뀐 이름으로 더한다 (items.ts MERGED_ITEMS)
     }
   }
 
@@ -891,7 +902,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
     if (enhance) soldier.enhance = enhance;
     const fatigue = validateFatigue(s.fatigue);
     if (fatigue !== undefined) soldier.fatigue = fatigue;
-    // 고정 계급 능력은 계급에서 정해지므로 빠져 있으면 채운다 (의무병 일병 '야전 지휘' 추가, 결정 45)
+    // 고정 계급 능력은 계급에서 정해지므로 빠져 있으면 채운다
     for (const r of FIXED_ABILITY_RANKS) {
       if (r > soldier.rank || soldier.enhance?.mech) continue;
       for (const def of abilityOptions(soldier.classId, r)) if (!soldier.abilities.includes(def.id)) soldier.abilities.push(def.id);
@@ -903,7 +914,8 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
       repaired.push(`${soldier.name}의 알 수 없는 방어구 ${armorId} 격리`);
     }
     for (const id of strArr(lo.items, `${p}.loadout.items`)) {
-      if (findItem(id)?.slot === 'item' && soldier.loadout.items.length < ITEM_SLOTS) soldier.loadout.items.push(id);
+      const item = findItem(id);
+      if (item?.slot === 'item' && soldier.loadout.items.length < ITEM_SLOTS) soldier.loadout.items.push(item.id);
       else {
         quarantine(c, `item:${id}`);
         repaired.push(`${soldier.name}의 소형 장비 ${id} 격리`);
@@ -975,6 +987,7 @@ export function validateCampaign(v: unknown, repaired: string[] = []): CampaignS
   });
 
   validateFoundry(c, o.foundry, repaired);
+  shortenJobs(c); // 옛 기간으로 시작한 일 (결정 118)
   // 연구동·인접 수는 기지에서 다시 계산한다 (저장값과 어긋나도 기지가 기준)
   syncStaffing(c);
   // 위협도는 전략층 공포에서 다시 계산한 호환 값이다

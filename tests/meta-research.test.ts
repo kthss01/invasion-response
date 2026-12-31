@@ -34,10 +34,11 @@ function base(seed = 1): CampaignState {
 }
 
 describe('연구 속도와 필요 연구량', () => {
-  it('일일 연구량 = 과학자 × (1 + 0.2 × 연구동 + 0.1 × 인접 쌍)', () => {
-    expect(researchPointsPerDay({ scientists: 5, labs: 0, labAdjacency: 0 })).toBe(5);
-    expect(researchPointsPerDay({ scientists: 10, labs: 1, labAdjacency: 0 })).toBe(12);
-    expect(researchPointsPerDay({ scientists: 10, labs: 2, labAdjacency: 1 })).toBe(15);
+  it('일일 연구량 = (과학자 + 앞의 10명까지 한 번 더) × (1 + 0.2 × 연구동 + 0.1 × 인접 쌍)', () => {
+    expect(researchPointsPerDay({ scientists: 5, labs: 0, labAdjacency: 0 })).toBe(10);
+    expect(researchPointsPerDay({ scientists: 10, labs: 1, labAdjacency: 0 })).toBe(24);
+    expect(researchPointsPerDay({ scientists: 10, labs: 2, labAdjacency: 1 })).toBe(30);
+    expect(researchPointsPerDay({ scientists: 15, labs: 0, labAdjacency: 0 })).toBe(25); // 11명째부터는 한 번만
     expect(researchPointsPerDay({ scientists: 0, labs: 3, labAdjacency: 2 })).toBe(0);
   });
 
@@ -91,14 +92,14 @@ describe('목록·상태·시작', () => {
     c.stores['specimen:chaser'] = 1;
     c = ok(startResearch(c, 'autopsy:chaser')).campaign;
     expect(c.stores['specimen:chaser']).toBeUndefined();
-    c = ok(passDays(c, 2)).campaign; // 10 RP
+    c = ok(passDays(c, 1)).campaign; // 10 RP
     c = ok(startResearch(c, 'analysis:alloy')).campaign;
     expect(c.materials.alloy).toBe(9999 - 5);
     expect(c.research).toMatchObject({ active: 'analysis:alloy', started: { 'autopsy:chaser': 10, 'analysis:alloy': 0 } });
     c = ok(startResearch(c, 'autopsy:chaser')).campaign; // 유해가 없어도 이미 착수한 연구라 다시 시작할 수 있다
     expect(c.materials.alloy).toBe(9999 - 5);
-    expect(researchView(c, def('autopsy:chaser'))).toMatchObject({ progress: 10, required: 20, daysLeft: 2, paid: true });
-    const r = ok(passDays(c, 2));
+    expect(researchView(c, def('autopsy:chaser'))).toMatchObject({ progress: 10, required: 20, daysLeft: 1, paid: true });
+    const r = ok(passDays(c, 1));
     expect(r.completed).toEqual(['autopsy:chaser']);
     expect(err(startResearch(r.campaign, 'autopsy:chaser'))).toBe('research_done');
   });
@@ -142,7 +143,7 @@ describe('대기열과 시간 진행', () => {
   it('하루에 하나만 끝나고, 남은 연구량은 대기열 다음 연구로 넘어간다. 재료가 모자란 항목은 건너뛴다', () => {
     let c = newCampaign(3);
     c.materials.alloy = 5;
-    c.staffing.scientists = 30; // 하루 30 RP
+    c.staffing.scientists = 20; // 하루 30 RP
     c.stores['specimen:chaser'] = 1;
     c.stores['specimen:runner'] = 1;
     c = ok(startResearch(c, 'analysis:alloy')).campaign; // 25 RP, 합금 5를 씀

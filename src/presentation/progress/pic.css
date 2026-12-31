@@ -1,0 +1,28 @@
+/* 진행 상황의 그림 한 칸: 정사각형 칸 안에 어떤 그림이든(연구·시설·품목·초상·기체·아이콘) 맞춰 넣는다. 크기는 --pg-pic */
+.pg-pic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--pg-pic, 40px);
+  height: var(--pg-pic, 40px);
+  overflow: hidden;
+  border: 1px solid var(--edge-1);
+  border-radius: var(--radius);
+  background: var(--surface-0);
+}
+
+.pg-pic > * {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+/* 픽셀 아이콘은 칸에 꽉 차면 답답하므로 둘레를 조금 비운다 */
+.pg-pic > .px-icon {
+  width: 80% !important;
+  height: 80% !important;
+}

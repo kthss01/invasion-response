@@ -15,7 +15,7 @@ function lab(): CampaignState {
   c.materials.alloy = 400;
   c.materials.core = 20;
   c.stores.gel = 200;
-  Object.assign(c.roster[0], { classId: 'assault', rank: 2, abilities: ['assault_breach_fire'], enhance: { genes: { legs: 'spring_legs' }, psi: { gifted: true, tests: 1, level: 1, xp: 3, picks: [] } } });
+  Object.assign(c.roster[0], { classId: 'assault', rank: 2, abilities: ['assault_slug'], enhance: { genes: { legs: 'spring_legs' }, psi: { gifted: true, tests: 1, level: 1, xp: 3, picks: [] } } });
   c.roster[0].loadout = { weaponTier: 'conventional', gun: 'assaultRifle', armor: 'armor_basic', items: ['scope'] };
   return c;
 }
@@ -36,7 +36,7 @@ describe('기갑병 개조', () => {
     const c = lab();
     const info = mechConvertInfo(c, id(c))!;
     expect(info.block).toBeNull();
-    expect(info.loss).toEqual({ abilities: ['assault_breach_fire'], genes: ['spring_legs'], psi: true });
+    expect(info.loss).toEqual({ abilities: ['assault_slug'], genes: ['spring_legs'], psi: true });
     const scopes = c.inventory.scope ?? 0;
     let r = ok(convertToMech(c, id(c), 'mech_flamer')).campaign;
     expect(c.roster[0].status).toBe('ready'); // 원본은 그대로
@@ -48,7 +48,7 @@ describe('기갑병 개조', () => {
     expect(r.roster[0].enhance?.mech).toBeUndefined();
     r = ok(passDays(r, 1)).campaign;
     expect(r.roster[0].enhance).toEqual({ mech: { suit: 1, picks: ['mech_flamer'], weaponTier: 'conventional' } });
-    expect(r.roster[0].abilities).toEqual(['assault_breach_fire']); // 기록은 남고 쓰지 않는다
+    expect(r.roster[0].abilities).toEqual(['assault_slug']); // 기록은 남고 쓰지 않는다
     expect(toDeployed(r.roster[0])).toMatchObject({ mech: { suit: 1, picks: ['mech_flamer'] }, abilities: [], rank: 2 });
     expect(mechConvertInfo(r, id(r))).toBeNull();
     expect(err(convertToMech(r, id(r), 'mech_flamer'))).toBe('mech_already');
