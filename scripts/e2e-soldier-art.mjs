@@ -45,14 +45,16 @@ await page.goto(url, { waitUntil: 'load' });
 await page.waitForFunction(() => '__sl' in window);
 await page.evaluate(() => window.__sl.imagesSettled());
 
-// ---------- 장면: 병과 5종 + 방어구·무기 단계가 다른 6명, 적 없음 ----------
+// ---------- 장면: 신병 + 병과 일곱, 방어구·무기 단계가 다른 8명, 적 없음 ----------
 const SPECS = [
   { name: '정우진', classId: 'rookie', rank: 0, gun: 'assaultRifle', tier: 'conventional', armor: 'armor_basic' },
   { name: '박도현', classId: 'assault', rank: 3, gun: 'pumpShotgun', tier: 'laser', armor: 'armor_reinforced' },
-  { name: '한서윤', classId: 'heavy', rank: 5, gun: 'hmg', tier: 'pulse', armor: 'armor_alloy' },
+  { name: '강민서', classId: 'infantry', rank: 2, gun: 'battleRifle', tier: 'conventional', armor: 'armor_reinforced' },
+  { name: '오세훈', classId: 'rocketeer', rank: 3, gun: 'carbine', tier: 'pulse', armor: 'armor_top' },
+  { name: '한서윤', classId: 'heavy', rank: 3, gun: 'hmg', tier: 'pulse', armor: 'armor_alloy' },
   { name: '이지안', classId: 'sniper', rank: 6, gun: 'sniperRifle', tier: 'laser', armor: 'armor_reinforced' },
-  { name: '윤하린', classId: 'support', rank: 2, gun: 'assaultRifle', tier: 'conventional', armor: 'armor_top' },
-  { name: '강민서', classId: 'assault', rank: 1, gun: 'autoShotgun', tier: 'pulse', armor: 'armor_top' },
+  { name: '윤하린', classId: 'support', rank: 2, gun: 'carbine', tier: 'conventional', armor: 'armor_top' },
+  { name: '문가온', classId: 'engineer', rank: 2, gun: 'carbine', tier: 'conventional', armor: 'armor_reinforced' },
 ];
 await page.evaluate((specs) => {
   const sl = window.__sl;
@@ -63,7 +65,7 @@ await page.evaluate((specs) => {
     const s = structuredClone(base);
     Object.assign(s, { name: sp.name, classId: sp.classId, rank: sp.rank, gun: sp.gun, tier: sp.tier, index: i, id: `art-${i}` });
     s.loadout = { ...s.loadout, armor: sp.armor, weaponTier: sp.tier, gun: sp.gun };
-    s.x = st.player.x - 125 + i * 50;
+    s.x = st.player.x - 175 + i * 50;
     s.y = st.player.y + 150;
     s.faceX = 0;
     s.faceY = 1;
@@ -90,9 +92,9 @@ const zoom = await page.evaluate(() => {
   const c = document.getElementById('game');
   return (c.getBoundingClientRect().width / c.width) * (window.__sl.app.renderer?.viewScale?.() ?? 1);
 });
-const lineClip = { x: center.cx - 190, y: center.cy + 150 - 55, width: 380, height: 100 }; // 일시정지 중 카메라는 player 에 머문다
+const lineClip = { x: center.cx - 210, y: center.cy + 150 - 55, width: 420, height: 100 }; // 일시정지 중 카메라는 player 에 머문다
 await shot2('field-lineup', lineClip);
-check('장면 준비 (6명)', (await page.evaluate(() => window.__sl.app.state.squad.length)) === 6, `zoom ${zoom}`);
+check('장면 준비 (신병 + 병과 일곱)', (await page.evaluate(() => new Set(window.__sl.app.state.squad.map((s) => s.classId)).size)) === 8, `zoom ${zoom}`);
 
 // 흑백: 색을 빼도 병과가 구분되는지 (같은 장면을 회색조로)
 if (shotDir) {
@@ -116,7 +118,7 @@ if (shotDir) {
 
 const hasArt = await page.evaluate(() => '__slSoldierArt' in window && '__slSoldierActs' in window);
 
-// ---------- 방어구·무기 단계 사다리: 같은 병과(중화기병·신병)를 단계만 바꿔 세운다 ----------
+// ---------- 방어구·무기 단계 사다리: 같은 병과(기관총병·신병·로켓병·기술병)를 단계만 바꿔 세운다 ----------
 await page.evaluate(() => {
   const st = window.__sl.app.state;
   const ladder = [
@@ -126,6 +128,8 @@ await page.evaluate(() => {
     ['heavy', 'armor_top', 'pulse'],
     ['rookie', 'armor_basic', 'conventional'],
     ['rookie', 'armor_top', 'laser'],
+    ['rocketeer', 'armor_basic', 'conventional'],
+    ['engineer', 'armor_top', 'laser'],
   ];
   st.squad.forEach((s, i) => {
     const [cls, armor, tier] = ladder[i];
@@ -143,7 +147,7 @@ await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requ
 await shot2('field-tiers', lineClip);
 if (hasArt) {
   const keys = await page.evaluate(() => [...window.__slSoldierArt.sheets.keys()]);
-  check('방어구 단계마다 다른 시트 (중화기병 0~3)', [0, 1, 2, 3].every((t) => keys.some((k) => k.startsWith(`infantry|heavy|${t}|`))), keys.join(' / '));
+  check('방어구 단계마다 다른 시트 (기관총병 0~3)', [0, 1, 2, 3].every((t) => keys.some((k) => k.startsWith(`infantry|heavy|${t}|`))), keys.join(' / '));
 }
 
 // ---------- 동작: 장전·투척·피격·치료·업기·쓰러짐·탑승 ----------
@@ -152,13 +156,13 @@ if (hasArt) {
     const st = window.__sl.app.state;
     const base = st.squad[0];
     const specs = [
-      ['rookie', 'assaultRifle', 'rifle'],
+      ['infantry', 'assaultRifle', 'rifle'],
       ['assault', 'pumpShotgun', 'shotgun'],
       ['heavy', 'hmg', 'mg'],
       ['sniper', 'sniperRifle', 'sniperRifle'],
       ['support', 'assaultRifle', 'rifle'],
-      ['assault', 'autoShotgun', 'shotgun'],
-      ['rookie', 'assaultRifle', 'rifle'],
+      ['rocketeer', 'carbine', 'rifle'],
+      ['engineer', 'carbine', 'rifle'],
       ['support', 'assaultRifle', 'rifle'],
     ];
     st.squad = specs.map(([cls, gun, weapon], i) => {
@@ -220,7 +224,7 @@ await page.evaluate(() => {
     const s = structuredClone(st.squad[i % st.squad.length] ?? base);
     s.index = i;
     s.id = `perf-${i}`;
-    s.classId = ['rookie', 'assault', 'heavy', 'sniper', 'support', 'assault'][i];
+    s.classId = ['infantry', 'assault', 'heavy', 'rocketeer', 'support', 'engineer'][i];
     return s;
   });
   sl.stressFixture(350, false);

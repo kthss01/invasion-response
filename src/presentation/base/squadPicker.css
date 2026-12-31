@@ -82,10 +82,13 @@
   height: 72px;
 }
 
+/* 병과표와 이름이 한 줄에 들지 않으면 이름을 자르지 않고 아랫줄로 내린다 */
 .sp-name {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 2px 4px;
   max-width: 100%;
 }
 

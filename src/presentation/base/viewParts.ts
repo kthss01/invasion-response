@@ -7,6 +7,7 @@ import { CLASS_NAMES, CLASS_SHORT, MATERIAL_NAMES, RANK_NAMES } from '../../cont
 import { MECH_NAME, MECH_SHORT } from '../../content/mech';
 import type { ClassId, EnhanceKind, MissionOffer, RankIndex, SoldierEnhance, SoldierRecord, TargetPriority, WeaponTier } from '../../squad/contract';
 import './classBadge.css';
+import { bakeGlyph, classGlyph } from './classGlyph';
 import { TARGET_PRIORITIES, TARGET_PRIORITY_IDS } from '../../content/guns';
 import { targetIcon } from './tacticIcons';
 import { costEntries, isOfficer, soldierTarget, type BaseTab, type BaseViewModel, type Cost, type EngTab, type EquipChange } from './model';
@@ -168,25 +169,12 @@ export function costView(cost: Cost, have?: BaseViewModel['materials']): HTMLEle
 /** 기갑 병과표의 도안 (9×7): 넓은 어깨 상자, 작은 머리, 곧게 선 두 다리. o = 주황 등 */
 const MECH_GLYPH = ['...###...', '###.o.###', '#########', '##.###.##', '...###...', '..##.##..', '.###.###.'];
 
-function mechGlyph(): HTMLCanvasElement {
-  const c = el('canvas', 'mech-glyph', undefined, { 'aria-hidden': 'true' });
-  c.width = 9;
-  c.height = 7;
-  const ctx = c.getContext('2d');
-  if (!ctx) return c;
-  MECH_GLYPH.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      if (row[x] === '.') continue;
-      ctx.fillStyle = row[x] === 'o' ? '#ffb84a' : '#c4ced7';
-      ctx.fillRect(x, y, 1, 1);
-    }
-  });
-  return c;
-}
+const mechGlyph = (): HTMLCanvasElement => bakeGlyph(MECH_GLYPH, 'mech-glyph', (ch) => (ch === 'o' ? '#ffb84a' : '#c4ced7'));
 
 /**
  * 병과표. enhance 를 넘기면 강화 병사는 따로 보인다 (18 문서 5·6절):
- * 기갑병 = 슈트 도안 + '기갑' + 작은 글의 출신 병과, 감응병 = 보라 각진 테의 '감응·돌격' + 단계 수만큼의 마름모.
+ * 보통 병과 = 병과 도안(classGlyph.ts) + 글자. 기갑병 = 슈트 도안 + '기갑' + 작은 글의 출신 병과,
+ * 감응병 = 보라 각진 테의 '감응·(병과 도안)돌격' + 단계 수만큼의 마름모.
  */
 export function classBadge(classId: ClassId, enhance?: SoldierEnhance): HTMLElement {
   if (enhance?.mech) {
@@ -201,12 +189,14 @@ export function classBadge(classId: ClassId, enhance?: SoldierEnhance): HTMLElem
     const pips = el('span', 'psi-pips', undefined, { 'aria-hidden': 'true' });
     for (let i = 0; i < psi; i++) pips.append(el('i'));
     const from = el('span', 'psi-from');
-    from.append('·', el('span', `cls-${classId}`, CLASS_SHORT[classId]));
+    from.append('·', classGlyph(classId), el('span', `cls-${classId}`, CLASS_SHORT[classId]));
     inner.append(el('b', undefined, '감응'), from, pips);
     b.append(inner);
     return b;
   }
-  return el('span', `class-badge cls-${classId}`, CLASS_SHORT[classId], { title: CLASS_NAMES[classId] });
+  const b = el('span', `class-badge cls-${classId}`, undefined, { title: CLASS_NAMES[classId] });
+  b.append(classGlyph(classId), CLASS_SHORT[classId]);
+  return b;
 }
 
 /** 계급장 (자체 표식): 사병은 호박색 줄 1~3개, 장교는 금색 사각 1~4개, 이등병은 빈 줄 */

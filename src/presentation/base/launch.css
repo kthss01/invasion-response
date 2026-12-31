@@ -318,6 +318,14 @@
 }
 
 @media (max-width: 1100px) {
+  /* 출격 칸의 이름 줄이 좁다: 도안이 붙은 병과표와 이름이 한 줄에 들게 틈을 줄인다 */
+  .launch .slot-name {
+    column-gap: 4px;
+  }
+  .launch .slot-name > .class-badge:not(.is-psi):not(.cls-mech) {
+    gap: 2px;
+    padding: 1px 2px;
+  }
   /* 좁으면 분대 단추를 여러 줄로, 전신 그림은 뺀다 */
   .launch-squad .sq-tabs {
     flex-wrap: wrap;
